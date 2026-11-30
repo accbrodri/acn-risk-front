@@ -1,7 +1,8 @@
 import { useState } from "react"
-import { csvAll, dl, teamsMsg } from "@/domain/exports"
+import { teamsMsg } from "@/domain/exports"
 import { today } from "@/domain/model"
-import { seed } from "@/domain/seed"
+import { useDashboard, useRiskMutations } from "@/lib/useRisks"
+import { downloadExport } from "@/lib/risksApi"
 import type { ReportKind } from "@/components/api"
 import type { AppApi } from "@/components/api"
 import { Button } from "@/components/ui/button"
@@ -21,8 +22,10 @@ const REPORTS: { kind: ReportKind; icon: LucideIcon; title: string; desc: string
 ]
 
 export function Reports({ api }: { api: AppApi }) {
-  const { data, risks, setData, setWebhook, resetFilters, print, sendTeams, copyTeams } = api
-  const [webhook, setWebhookInput] = useState(data.webhook)
+  const { webhook: savedWebhook, setWebhook, resetFilters, print, sendTeams, copyTeams } = api
+  const m = useRiskMutations()
+  const dash = useDashboard()
+  const [webhook, setWebhookInput] = useState(savedWebhook)
 
   function saveWebhook() {
     const u = webhook.trim()
@@ -33,8 +36,7 @@ export function Reports({ api }: { api: AppApi }) {
 
   function restore() {
     if (!confirm("¿Restablecer los datos de demostración? Se perderán los cambios.")) return
-    setData(seed())
-    resetFilters()
+    m.resetDemo.mutate(undefined, { onSuccess: resetFilters })
   }
 
   return (
@@ -69,7 +71,7 @@ export function Reports({ api }: { api: AppApi }) {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <button
             type="button"
-            onClick={() => dl(`riesgos-${today()}.csv`, csvAll(risks), "text/csv")}
+            onClick={() => downloadExport("/api/export/riesgos.csv", `riesgos-${today()}.csv`)}
             className="group flex flex-col gap-4 rounded-xl border bg-card p-5 text-left shadow-sm transition hover:border-primary hover:shadow-md"
           >
             <div className="flex items-start justify-between gap-2">
@@ -85,7 +87,7 @@ export function Reports({ api }: { api: AppApi }) {
           </button>
           <button
             type="button"
-            onClick={() => dl(`riesgos-respaldo-${today()}.json`, JSON.stringify(data, null, 2), "application/json")}
+            onClick={() => downloadExport("/api/export/backup.json", `riesgos-respaldo-${today()}.json`)}
             className="group flex flex-col gap-4 rounded-xl border bg-card p-5 text-left shadow-sm transition hover:border-primary hover:shadow-md"
           >
             <div className="flex items-start justify-between gap-2">
@@ -138,7 +140,7 @@ export function Reports({ api }: { api: AppApi }) {
               Copiar mensaje
             </Button>
           </div>
-          <pre className="whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs">{teamsMsg(risks)}</pre>
+          <pre className="whitespace-pre-wrap rounded-md border bg-muted p-3 font-mono text-xs">{dash.data ? teamsMsg(dash.data) : "Cargando resumen…"}</pre>
         </Card>
       </section>
     </div>

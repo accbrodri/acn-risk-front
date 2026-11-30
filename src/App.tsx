@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { answer, detect as parseRisks, type Detected } from "@/domain/ai"
 import type { ChatMsg, DetItem, ReportKind, View, AppApi } from "@/components/api"
 import { Header } from "@/components/Header"
@@ -10,11 +10,10 @@ import { Actions } from "@/views/Actions"
 import { AI } from "@/views/AI"
 import { Reports } from "@/views/Reports"
 import type { Filters } from "@/domain/filters"
-import { createDetected } from "@/domain/mutations"
+import { useDashboard, useRiskMutations, useRisks } from "@/lib/useRisks"
 import { teamsMsg } from "@/domain/exports"
 import { uid } from "@/domain/model"
-import { load, save } from "@/lib/storage"
-import type { Data } from "@/domain/types"
+import { loadWebhook, saveWebhook } from "@/lib/storage"
 import { roleViews } from "@/domain/roles"
 import { LoginPage } from "@/components/LoginPage"
 import { useLogout, useMe } from "@/lib/useAuth"
@@ -31,20 +30,19 @@ const DET_INIT =
   "Acta comité semanal: El proveedor de pagos aún no entrega las credenciales del ambiente de pruebas, lo que bloquea la integración. Dos desarrolladores salen a vacaciones en diciembre. El área legal alerta sobre una nueva normativa de protección de datos personales que aplica antes de la salida a producción. El presupuesto de licencias podría superarse por el cambio de tarifa. El frente de reportes avanza según lo planeado."
 
 export default function App() {
-  const [data, setDataState] = useState<Data>(load)
+  const [webhook, setWebhookState] = useState(loadWebhook)
+  const risksQuery = useRisks()
+  const dash = useDashboard()
+  const m = useRiskMutations()
   const me = useMe()
   const logout = useLogout()
   const [view, setView] = useState<View>("dash")
   const [filters, setFiltersState] = useState<Filters>({})
-  const [modal, setModal] = useState<string | null>(null)
+  const [modal, setModal] = useState<{ id: string; isNew: boolean } | null>(null)
   const [printKind, setPrintKind] = useState<ReportKind | null>(null)
   const [chat, setChat] = useState<ChatMsg[]>(CHAT_INIT)
   const [detText, setDetText] = useState(DET_INIT)
   const [det, setDet] = useState<DetItem[]>([])
-
-  useEffect(() => {
-    save(data)
-  }, [data])
 
   if (me.isLoading) return <div className="p-8 text-muted-foreground">Cargando sesión…</div>
   const user = me.data
@@ -52,16 +50,19 @@ export default function App() {
   if (!user) return <LoginPage />
   const role = user.role
 
-  const { risks } = data
+  if (risksQuery.isLoading) return <div className="p-8 text-muted-foreground">Cargando riesgos…</div>
+  if (risksQuery.isError) return <div className="p-8 text-red-600">No se pudieron cargar los riesgos: {risksQuery.error.message}</div>
+  const risks = risksQuery.data ?? []
   const views = roleViews(role)
   const current = views.includes(view) ? view : views[0]
 
   const api: AppApi = {
-    data,
+    webhook,
     risks,
-    setRisks: (next) => setDataState({ ...data, risks: next }),
-    setWebhook: (url) => setDataState({ ...data, webhook: url }),
-    setData: setDataState,
+    setWebhook: (url) => {
+      saveWebhook(url)
+      setWebhookState(url)
+    },
     filters,
     setFilters: (patch) => setFiltersState((prev) => ({ ...prev, ...patch })),
     resetFilters: () => setFiltersState({}),
@@ -69,22 +70,24 @@ export default function App() {
       setView(v)
       setFiltersState(f)
     },
-    openRisk: (id) => setModal(id ?? uid()),
+    openRisk: (id) => setModal(id ? { id, isNew: false } : { id: uid(), isNew: true }),
     print: setPrintKind,
     sendTeams: () => {
-      if (!data.webhook) {
+      if (!webhook) {
         setView("reports")
         alert('Configura primero el webhook de Teams en "Reportes y exportación".')
         return
       }
-      const text = teamsMsg(risks).replace(/\n/g, "<br>")
-      fetch(data.webhook, { method: "POST", mode: "no-cors", body: JSON.stringify({ text }) })
+      if (!dash.data) return alert("El resumen aún no está cargado.")
+      const text = teamsMsg(dash.data).replace(/\n/g, "<br>")
+      fetch(webhook, { method: "POST", mode: "no-cors", body: JSON.stringify({ text }) })
         .then(() => alert("Mensaje enviado a Teams."))
         .catch((e: unknown) => alert("No se pudo enviar: " + (e instanceof Error ? e.message : String(e))))
     },
     copyTeams: () => {
+      if (!dash.data) return alert("El resumen aún no está cargado.")
       navigator.clipboard
-        .writeText(teamsMsg(risks))
+        .writeText(teamsMsg(dash.data))
         .then(() => alert("Mensaje copiado. Pégalo en tu canal de Teams."))
         .catch((e: unknown) => alert("No se pudo copiar: " + (e instanceof Error ? e.message : String(e))))
     },
@@ -112,10 +115,16 @@ export default function App() {
           alert("Indica proyecto y responsable.")
           return
         }
-        setDataState({ ...data, risks: createDetected(risks, det.filter((d) => d.on), proyecto, responsable) })
-        setDet([])
-        setView("risks")
-        setFiltersState({ proyecto })
+        m.createDetected.mutate(
+          { items: det.filter((d) => d.on), proyecto, responsable, risks },
+          {
+            onSuccess: () => {
+              setDet([])
+              setView("risks")
+              setFiltersState({ proyecto })
+            },
+          },
+        )
       },
     },
   }
@@ -134,9 +143,9 @@ export default function App() {
         </main>
       </div>
       {modal !== null && (
-        <RiskDialog key={modal} api={api} id={modal} onClose={() => setModal(null)} />
+        <RiskDialog key={modal.id} api={api} id={modal.id} isNew={modal.isNew} onClose={() => setModal(null)} />
       )}
-      {printKind && <PrintReport kind={printKind} risks={risks} onDone={() => setPrintKind(null)} />}
+      {printKind && dash.data && <PrintReport kind={printKind} risks={risks} dash={dash.data} onDone={() => setPrintKind(null)} />}
     </div>
   )
 }

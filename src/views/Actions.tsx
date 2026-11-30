@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { CSSProperties } from "react"
-import { filterActions } from "@/domain/filters"
-import { AEST, COL, allActions, fmt, isLate, lvl, peopleOf, projectsOf, sev } from "@/domain/model"
+import { useActions } from "@/lib/useRisks"
+import { AEST, COL, fmt, isLate, lvl, peopleOf, projectsOf, sev } from "@/domain/model"
 import type { ActionRow } from "@/domain/types"
 import type { AppApi } from "@/components/api"
 import { Card } from "@/components/ui/card"
@@ -14,7 +14,7 @@ type Mode = "lista" | "cards"
 export function Actions({ api }: { api: AppApi }) {
   const { filters: f, setFilters, openRisk, risks } = api
   const [mode, setMode] = useState<Mode>("lista")
-  const rows = filterActions(allActions(risks), f)
+  const { data: rows = [] } = useActions({ owner: f.owner, proyecto: f.proyecto, aest: f.aest, late: f.late })
 
   return (
     <div className="space-y-4">
@@ -126,7 +126,7 @@ function ActionCard({ a, onOpen }: { a: ActionRow; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="flex flex-col gap-2 rounded-xl border border-l-4 border-l-[color:var(--sev)] bg-card p-4 text-left shadow-sm transition hover:border-[color:var(--sev)]"
+      className="flex flex-col gap-2 rounded-xl border bg-card p-4 text-left shadow-sm transition hover:border-[color:var(--sev)]"
       style={{ "--sev": COL[lvl(sev(a.r))] } as CSSProperties}
     >
       <div className="flex items-center justify-between gap-2">

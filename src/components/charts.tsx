@@ -1,5 +1,4 @@
 import { Fragment } from "react"
-import { exposure } from "@/domain/analytics"
 import { COL, addD, fmt, isLate, isOpen, isOverdue, lvl, sev, today } from "@/domain/model"
 import type { Risk } from "@/domain/types"
 import { Bar } from "@/components/shared"
@@ -168,8 +167,13 @@ export function RoadMap({ risks }: { risks: Risk[] }) {
   )
 }
 
-export function Heat({ risks, onPick }: { risks: Risk[]; onPick: (p: number, i: number) => void }) {
-  const open = risks.filter(isOpen)
+export function Heat({
+  cells,
+  onPick,
+}: {
+  cells: { prob: number; imp: number; count: number }[]
+  onPick: (p: number, i: number) => void
+}) {
   const levels = [5, 4, 3, 2, 1]
   const cols = [1, 2, 3, 4, 5]
   return (
@@ -179,7 +183,7 @@ export function Heat({ risks, onPick }: { risks: Risk[]; onPick: (p: number, i: 
           <Fragment key={i}>
             <div className="flex items-center justify-center text-muted-foreground">{i}</div>
             {cols.map((p) => {
-              const n = open.filter((r) => r.prob === p && r.imp === i).length
+              const n = cells.find((c) => c.prob === p && c.imp === i)?.count ?? 0
               const l = lvl(p * i)
               return (
                 <button
@@ -208,8 +212,14 @@ export function Heat({ risks, onPick }: { risks: Risk[]; onPick: (p: number, i: 
   )
 }
 
-export function ExpBars({ risks, onPick }: { risks: Risk[]; onPick: (proyecto: string) => void }) {
-  const ex = exposure(risks)
+export function ExpBars({
+  rows,
+  onPick,
+}: {
+  rows: { proyecto: string; exp: number; n: number; crit: number }[]
+  onPick: (proyecto: string) => void
+}) {
+  const ex = [...rows].sort((a, b) => b.exp - a.exp)
   const mx = Math.max(1, ...ex.map((e) => e.exp))
   return (
     <>

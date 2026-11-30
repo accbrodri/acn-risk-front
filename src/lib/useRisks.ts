@@ -1,0 +1,128 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { suggest } from "@/domain/ai"
+import type { Detected } from "@/domain/ai"
+import { addD, prioOf, sev, today } from "@/domain/model"
+import type { RiskForm, UpdateForm } from "@/domain/mutations"
+import type { Risk } from "@/domain/types"
+import {
+  addHistory,
+  createAccion,
+  createRisk,
+  deleteAccion,
+  deleteRisk,
+  getDashboard,
+  getRisk,
+  listAcciones,
+  listRisks,
+  patchAccion,
+  resetData,
+  similarRisks,
+  updateRisk,
+} from "@/lib/risksApi"
+import type { ActionCreate, ActionPatch, ActionQuery, RiskQuery } from "@/lib/risksApi"
+
+/** Lista completa sin filtros: opciones de proyecto/responsable e IA. */
+export function useRisks() {
+  return useQuery({ queryKey: ["risks"], queryFn: () => listRisks() })
+}
+
+/** Lista filtrada por el servidor (orden de severidad desc). */
+export function useRiskList(params: RiskQuery) {
+  return useQuery({ queryKey: ["risks", "list", params], queryFn: () => listRisks(params) })
+}
+
+export function useRisk(id: string | null) {
+  return useQuery({ queryKey: ["risks", id], queryFn: () => getRisk(id!), enabled: !!id })
+}
+
+export function useSimilar(id: string | null) {
+  return useQuery({ queryKey: ["risks", id, "similares"], queryFn: () => similarRisks(id!), enabled: !!id })
+}
+
+export function useActions(params: ActionQuery) {
+  return useQuery({ queryKey: ["acciones", params], queryFn: () => listAcciones(params) })
+}
+
+export function useDashboard() {
+  return useQuery({ queryKey: ["dashboard"], queryFn: getDashboard })
+}
+
+function useRiskMutation<V, R>(mutationFn: (variables: V) => Promise<R>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    // Una mutación cambia riesgos, acciones, similares y el dashboard a la vez.
+    onSuccess: () => queryClient.invalidateQueries(),
+    onError: (e: unknown) => alert(e instanceof Error ? e.message : String(e)),
+  })
+}
+
+export function useRiskMutations() {
+  const saveRisk = useRiskMutation(({ id, isNew, form }: { id: string; isNew: boolean; form: RiskForm }) =>
+    isNew ? createRisk(form) : updateRisk(id, form),
+  )
+  const addUpdate = useRiskMutation(({ id, upd }: { id: string; upd: UpdateForm }) => addHistory(id, upd))
+  const removeRisk = useRiskMutation((id: string) => deleteRisk(id))
+  const addAction = useRiskMutation(({ riskId, body }: { riskId: string; body: ActionCreate }) =>
+    createAccion(riskId, body),
+  )
+  const patchAction = useRiskMutation(
+    ({ riskId, accionId, body }: { riskId: string; accionId: string; body: ActionPatch }) =>
+      patchAccion(riskId, accionId, body),
+  )
+  const removeAction = useRiskMutation(({ riskId, accionId }: { riskId: string; accionId: string }) =>
+    deleteAccion(riskId, accionId),
+  )
+  const addSuggested = useRiskMutation(
+    ({ risk, s }: { risk: Risk; s: { accion: string; src: string } }) =>
+      createAccion(risk.id, {
+        accion: s.accion,
+        responsable: risk.responsable,
+        fecha: addD(sev(risk) >= 17 ? 7 : 14),
+        prioridad: prioOf(risk),
+        comentario: "Sugerida por IA: " + s.src,
+      }),
+  )
+  const createDetected = useRiskMutation(
+    async ({
+      items,
+      proyecto,
+      responsable,
+      risks,
+    }: {
+      items: Detected[]
+      proyecto: string
+      responsable: string
+      risks: Risk[]
+    }) => {
+      for (const d of items) {
+        const form: RiskForm = {
+          proyecto,
+          nombre: d.nombre,
+          descripcion: d.descripcion,
+          categoria: d.categoria,
+          prob: d.prob,
+          imp: d.imp,
+          estado: "Abierto",
+          fechaId: today(),
+          responsable,
+          fechaObj: addD(d.prob * d.imp >= 17 ? 14 : 30),
+        }
+        const created = await createRisk(form)
+        const suggestions = suggest(risks, created).slice(0, 2)
+        for (const [i, s] of suggestions.entries()) {
+          await createAccion(created.id, {
+            accion: s.accion,
+            responsable,
+            fecha: addD(7 * (i + 1)),
+            prioridad: prioOf(created),
+            comentario: "Sugerida por IA: " + s.src,
+          })
+        }
+      }
+    },
+  )
+  const resetDemo = useRiskMutation(() => resetData())
+
+  return { saveRisk, addUpdate, removeRisk, addAction, patchAction, removeAction, addSuggested, createDetected, resetDemo }
+}

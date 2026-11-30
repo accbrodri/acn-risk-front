@@ -1,8 +1,9 @@
 import { useState } from "react"
-import { addUpdate, addAction, addSuggested, blankRisk, deleteAction, deleteRisk, saveRisk, updateAction } from "@/domain/mutations"
+import { blankRisk } from "@/domain/mutations"
+import { useRisk, useRiskMutations, useSimilar } from "@/lib/useRisks"
+import type { ActionPatch } from "@/lib/risksApi"
 import type { RiskForm, UpdateForm } from "@/domain/mutations"
 import { addD, CATS, ESC, ESTADOS, fmt, isLate, prioOf, PRIOS, SC, today, peopleOf, projectsOf } from "@/domain/model"
-import { similar } from "@/domain/analytics"
 import { suggest } from "@/domain/ai"
 import type { Accion, Risk } from "@/domain/types"
 import type { AppApi } from "@/components/api"
@@ -27,44 +28,71 @@ const toForm = (r: Risk): RiskForm => ({
 
 const emptyUpdate = (): UpdateForm => ({ fecha: today(), nota: "", prob: "", imp: "", estado: "" })
 
-export function RiskDialog({ api, id, onClose }: { api: AppApi; id: string; onClose: () => void }) {
-  const { risks, filters, setRisks, openRisk } = api
-  const current = risks.find((r) => r.id === id)
-  const isNew = !current
-  const [form, setForm] = useState<RiskForm>(() => toForm(current ?? blankRisk(id, filters.proyecto ?? "")))
+export function RiskDialog({ api, id, isNew, onClose }: { api: AppApi; id: string; isNew: boolean; onClose: () => void }) {
+  const detail = useRisk(isNew ? null : id)
+  if (!isNew && detail.isError)
+    return (
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <DialogContent>
+          <p className="text-red-600">No se pudo cargar el riesgo: {detail.error.message}</p>
+        </DialogContent>
+      </Dialog>
+    )
+  if (!isNew && !detail.data) return null
+  const current = detail.data ?? blankRisk(id, api.filters.proyecto ?? "")
+  return <RiskEditor key={id} api={api} id={id} isNew={isNew} current={current} onClose={onClose} />
+}
+
+function RiskEditor({
+  api,
+  id,
+  isNew,
+  current,
+  onClose,
+}: {
+  api: AppApi
+  id: string
+  isNew: boolean
+  current: Risk
+  onClose: () => void
+}) {
+  const { risks, openRisk } = api
+  const m = useRiskMutations()
+  const sim = useSimilar(isNew ? null : id)
+  const [form, setForm] = useState<RiskForm>(() => toForm(current))
   const [upd, setUpd] = useState<UpdateForm>(emptyUpdate)
-  const [na, setNa] = useState({ accion: "", resp: current?.responsable ?? "", fecha: addD(14), prio: current ? prioOf(current) : "Media" })
+  const [na, setNa] = useState({ accion: "", resp: isNew ? "" : current.responsable, fecha: addD(14), prio: isNew ? "Media" : prioOf(current) })
 
   const set = <K extends keyof RiskForm>(k: K, v: RiskForm[K]) => setForm((f) => ({ ...f, [k]: v }))
   const projects = projectsOf(risks)
   const people = peopleOf(risks)
 
   function save() {
-    const res = saveRisk(risks, id, isNew, form)
-    if ("error" in res) return alert(res.error)
-    setRisks(res.risks)
+    m.saveRisk.mutate({ id, isNew, form }, { onSuccess: (r) => { if (isNew) openRisk(r.id) } })
   }
 
   function registerUpdate() {
-    const res = addUpdate(risks, id, upd)
-    if ("error" in res) return alert(res.error)
-    setRisks(res.risks)
-    const next = res.risks.find((r) => r.id === id)
-    if (next) setForm(toForm(next))
-    setUpd(emptyUpdate())
+    m.addUpdate.mutate(
+      { id, upd },
+      {
+        onSuccess: (r) => {
+          setForm(toForm(r))
+          setUpd(emptyUpdate())
+        },
+      },
+    )
   }
 
   function addPlan() {
-    const res = addAction(risks, id, na.accion, na.resp, na.fecha, na.prio as Accion["prioridad"])
-    if ("error" in res) return alert(res.error)
-    setRisks(res.risks)
-    setNa((n) => ({ ...n, accion: "" }))
+    m.addAction.mutate(
+      { riskId: id, body: { accion: na.accion, responsable: na.resp, fecha: na.fecha, prioridad: na.prio as Accion["prioridad"] } },
+      { onSuccess: () => setNa((n) => ({ ...n, accion: "" })) },
+    )
   }
 
   function removeRisk() {
     if (!confirm("¿Eliminar este riesgo y todo su historial?")) return
-    setRisks(deleteRisk(risks, id))
-    onClose()
+    m.removeRisk.mutate(id, { onSuccess: onClose })
   }
 
   const formSev = form.prob * form.imp
@@ -236,7 +264,7 @@ export function RiskDialog({ api, id, onClose }: { api: AppApi; id: string; onCl
             <section className="space-y-2">
               <h4 className="font-semibold">Planes de acción ({current.acciones.length})</h4>
               {current.acciones.map((a) => (
-                <ActionRowCells key={a.id} api={api} riskId={id} a={a} late={isLate(a)} />
+                <ActionRowCells key={a.id} riskId={id} a={a} late={isLate(a)} />
               ))}
               <div className="grid gap-3 rounded-lg border border-dashed bg-muted/40 p-3 sm:grid-cols-2 lg:grid-cols-4">
                 <Field label="Nueva acción" span>
@@ -273,7 +301,7 @@ export function RiskDialog({ api, id, onClose }: { api: AppApi; id: string; onCl
                       <span>
                         {s.accion} <Tag>{s.src}</Tag>
                       </span>
-                      <Button size="sm" variant="outline" onClick={() => setRisks(addSuggested(risks, id, s))}>
+                      <Button size="sm" variant="outline" onClick={() => current && m.addSuggested.mutate({ risk: current, s })}>
                         + Agregar
                       </Button>
                     </div>
@@ -285,7 +313,7 @@ export function RiskDialog({ api, id, onClose }: { api: AppApi; id: string; onCl
             <section className="space-y-2">
               <h4 className="font-semibold">Riesgos similares</h4>
               <div className="flex flex-col gap-1 text-sm">
-                {similar(risks, current).map(({ x, s }) => (
+                {(sim.data ?? []).map(({ riesgo: x, similitud: s }) => (
                   <button
                     key={x.id}
                     type="button"
@@ -295,7 +323,7 @@ export function RiskDialog({ api, id, onClose }: { api: AppApi; id: string; onCl
                     <b>{x.nombre}</b> <span className="text-muted-foreground">[{x.proyecto}] · {x.estado} · {Math.round(s * 100)}% similitud</span>
                   </button>
                 ))}
-                {!similar(risks, current).length && (
+                {sim.isSuccess && !sim.data.length && (
                   <p className="text-muted-foreground">No se encontraron riesgos similares.</p>
                 )}
               </div>
@@ -318,9 +346,14 @@ export function RiskDialog({ api, id, onClose }: { api: AppApi; id: string; onCl
   )
 }
 
-function ActionRowCells({ api, riskId, a, late }: { api: AppApi; riskId: string; a: Accion; late: boolean }) {
-  const { risks, setRisks } = api
-  const patch = (key: keyof Accion, value: string) => setRisks(updateAction(risks, riskId, a.id, key, value))
+function ActionRowCells({ riskId, a, late }: { riskId: string; a: Accion; late: boolean }) {
+  const m = useRiskMutations()
+  const patch = (key: keyof Accion, value: string) =>
+    m.patchAction.mutate({
+      riskId,
+      accionId: a.id,
+      body: { [key]: key === "avance" ? Number(value) || 0 : value } as ActionPatch,
+    })
   const text = (key: keyof Accion) => (
     <input
       key={String(a[key])}
@@ -377,7 +410,7 @@ function ActionRowCells({ api, riskId, a, late }: { api: AppApi; riskId: string;
           size="sm"
           variant="ghost"
           className="text-red-600"
-          onClick={() => confirm("¿Eliminar esta acción?") && setRisks(deleteAction(risks, riskId, a.id))}
+          onClick={() => confirm("¿Eliminar esta acción?") && m.removeAction.mutate({ riskId, accionId: a.id })}
         >
           ✕ Eliminar
         </Button>

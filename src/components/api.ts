@@ -1,6 +1,6 @@
 import type { Detected } from "@/domain/ai"
 import type { Filters } from "@/domain/filters"
-import type { Data, Risk } from "@/domain/types"
+import type { Risk } from "@/domain/types"
 
 export type View = "dash" | "risks" | "actions" | "ai" | "reports"
 
@@ -14,11 +14,9 @@ export interface ChatMsg {
 export type DetItem = Detected & { on: boolean }
 
 export interface AppApi {
-  data: Data
+  webhook: string
   risks: Risk[]
-  setRisks: (risks: Risk[]) => void
   setWebhook: (url: string) => void
-  setData: (d: Data) => void
   filters: Filters
   setFilters: (patch: Filters) => void
   resetFilters: () => void

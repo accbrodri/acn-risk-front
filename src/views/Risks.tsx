@@ -1,6 +1,7 @@
 import { useState } from "react"
 import type { CSSProperties } from "react"
-import { SPECIAL, filterRisks } from "@/domain/filters"
+import { SPECIAL } from "@/domain/filters"
+import { useRiskList } from "@/lib/useRisks"
 import { COL, ESTADOS, NIVELES, fmt, isLate, isOverdue, lvl, peopleOf, projectsOf, sev, trend } from "@/domain/model"
 import type { Risk } from "@/domain/types"
 import type { AppApi } from "@/components/api"
@@ -15,7 +16,7 @@ type Mode = "lista" | "cards"
 export function Risks({ api }: { api: AppApi }) {
   const { filters: f, setFilters, resetFilters, openRisk, risks } = api
   const [mode, setMode] = useState<Mode>("lista")
-  const rs = filterRisks(risks, f)
+  const { data: rs = [] } = useRiskList(f)
   const chips = [f.special && SPECIAL[f.special].label, f.p && `P${f.p} × I${f.i}`].filter(Boolean)
   const active = Object.values(f).some(Boolean)
 

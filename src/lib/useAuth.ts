@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { clearToken, getMe, getToken, login, setToken, type User } from "@/lib/auth"
+import { getMe, login, type User } from "@/lib/auth"
+import { clearToken, getToken, setToken } from "@/lib/http"
 
 export const ME_KEY = ["auth", "me"] as const
 

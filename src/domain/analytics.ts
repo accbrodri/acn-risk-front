@@ -132,26 +132,3 @@ export function execSummary(risks: Risk[]): string {
   if (dec.length) L.push("Decisiones requeridas:\n" + dec.map((d) => "• " + d).join("\n"))
   return L.join("\n")
 }
-
-export interface Alert {
-  id: string
-  t: string
-}
-
-export function alerts(risks: Risk[]): Alert[] {
-  const out: Alert[] = []
-  for (const r of risks.filter(isOpen)) {
-    if (isOverdue(r)) out.push({ id: r.id, t: `⏰ Vencido: "${r.nombre}" (${r.proyecto}) debía resolverse el ${fmt(r.fechaObj)} · ${r.responsable}` })
-    if (sev(r) >= 17 && !r.acciones.some((a) => a.estado !== "Completada"))
-      out.push({ id: r.id, t: `🔴 Crítico sin plan de acción activo: "${r.nombre}" — abre el riesgo para generar un plan con IA` })
-    if (delta30(r) >= 6) out.push({ id: r.id, t: `📈 Escalando: "${r.nombre}" subió ${delta30(r)} pts en 30 días` })
-    const last = r.historial.at(-1)?.f
-    if (last && last < addD(-14))
-      out.push({ id: r.id, t: `💤 Sin seguimiento hace ${Math.round((new Date(today()).getTime() - new Date(last).getTime()) / 864e5)} días: "${r.nombre}"` })
-  }
-  for (const a of allActions(risks).filter(isLate))
-    out.push({ id: a.r.id, t: `⚠️ Acción retrasada: "${a.accion}" · ${a.responsable} · compromiso ${fmt(a.fecha)}` })
-  for (const [a, b] of simPairs(risks))
-    out.push({ id: b.id, t: `🔗 Riesgo similar entre proyectos: "${a.nombre}" [${a.proyecto}] ↔ "${b.nombre}" [${b.proyecto}] — reutiliza lecciones aprendidas` })
-  return out
-}

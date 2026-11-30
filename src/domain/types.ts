@@ -39,12 +39,18 @@ export interface Risk {
   acciones: Accion[];
 }
 
-export interface Data {
-  webhook: string;
-  risks: Risk[];
+/** Acción con el resumen de su riesgo padre, tal como lo devuelve `/api/acciones`. */
+export interface RiskSummary {
+  id: string;
+  nombre: string;
+  proyecto: string;
+  prob: number;
+  imp: number;
+  estado: Estado;
+  responsable: string;
 }
 
-/** Acción enriquecida con su riesgo padre (como `allActions()` en la versión vanilla). */
+/** Acción enriquecida con su riesgo padre. `allActions()` pasa el riesgo completo, que es asignable. */
 export interface ActionRow extends Accion {
-  r: Risk;
+  r: RiskSummary;
 }

@@ -47,10 +47,8 @@ export const delta30 = (r: Risk) => {
   const s = snap(r, addD(-30)) ?? r.historial[0]
   return s ? sev(r) - s.p * s.i : 0
 }
-export const trend = (r: Risk) => {
-  const d = delta30(r)
-  return d > 0 ? `▲ +${d}` : d < 0 ? `▼ ${d}` : "= estable"
-}
+export const trendLabel = (d: number) => (d > 0 ? `▲ +${d}` : d < 0 ? `▼ ${d}` : "= estable")
+export const trend = (r: Risk) => trendLabel(delta30(r))
 
 export const allActions = (risks: Risk[]): ActionRow[] => risks.flatMap((r) => r.acciones.map((a) => ({ ...a, r })))
 export const projectsOf = (risks: Risk[]) => [...new Set(risks.map((r) => r.proyecto))].sort()

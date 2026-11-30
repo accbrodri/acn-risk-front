@@ -1,6 +1,6 @@
-import { execSummary, weeks } from "@/domain/analytics"
-import { allActions, fmt, isLate, isOpen, isOverdue, sev, trend } from "@/domain/model"
+import { fmt, trendLabel } from "@/domain/model"
 import type { AppApi } from "@/components/api"
+import { useDashboard } from "@/lib/useRisks"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { ExpBars, Heat, LineChart, RoadMap } from "@/components/charts"
@@ -8,45 +8,42 @@ import { Bar, Kpi, Pill } from "@/components/shared"
 
 export function Dashboard({ api }: { api: AppApi }) {
   const { risks, go, openRisk } = api
-  const open = risks.filter(isOpen)
-  const actions = allActions(risks)
-  const late = actions.filter(isLate)
-  const wk = weeks(risks)
-  const crit = open.filter((r) => sev(r) >= 17).sort((a, b) => sev(b) - sev(a))
+  const dash = useDashboard()
 
-  const people = [...new Set(actions.map((a) => a.responsable))]
-    .map((name) => {
-      const pend = actions.filter((a) => a.responsable === name && a.estado !== "Completada")
-      return { name, pend: pend.length, late: pend.filter(isLate).length }
-    })
-    .filter((p) => p.pend > 0)
-    .sort((a, b) => b.late - a.late || b.pend - a.pend)
+  if (dash.isError) return <p className="text-red-600">No se pudo cargar el dashboard: {dash.error.message}</p>
+  if (!dash.data) return <p className="text-muted-foreground">Cargando dashboard…</p>
+  const d = dash.data
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi n={open.length} label="Riesgos abiertos" onClick={() => go("risks", { special: "abiertos" })} />
+        <Kpi n={d.kpis.riesgos_abiertos} label="Riesgos abiertos" onClick={() => go("risks", { special: "abiertos" })} />
         <Kpi
-          n={open.filter((r) => sev(r) >= 17).length}
+          n={d.kpis.criticos}
           label="Críticos"
           color="#e03131"
           onClick={() => go("risks", { special: "criticos" })}
         />
         <Kpi
-          n={open.filter(isOverdue).length}
+          n={d.kpis.vencidos}
           label="Riesgos vencidos"
           onClick={() => go("risks", { special: "vencidos" })}
         />
-        <Kpi n={late.length} label="Acciones retrasadas" color="#e03131" onClick={() => go("actions", { late: true })} />
+        <Kpi
+          n={d.kpis.acciones_retrasadas}
+          label="Acciones retrasadas"
+          color="#e03131"
+          onClick={() => go("actions", { late: true })}
+        />
       </div>
 
-      <Card className="p-4">
+      <Card>
         <h3 className="mb-2 font-semibold">Hoja de ruta de riesgos</h3>
         <RoadMap risks={risks} />
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="p-4">
+        <Card>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">Resumen ejecutivo</h3>
             <div className="flex gap-2">
@@ -61,24 +58,24 @@ export function Dashboard({ api }: { api: AppApi }) {
               </Button>
             </div>
           </div>
-          <p className="whitespace-pre-line text-sm">{execSummary(risks)}</p>
+          <p className="whitespace-pre-line text-sm">{d.resumen_ejecutivo}</p>
         </Card>
 
-        <Card className="p-4">
+        <Card>
           <h3 className="mb-2 font-semibold">Mapa de calor</h3>
-          <Heat risks={risks} onPick={(p, i) => go("risks", { p, i, special: "abiertos" })} />
+          <Heat cells={d.mapa_calor} onPick={(p, i) => go("risks", { p, i, special: "abiertos" })} />
         </Card>
 
-        <Card className="p-4">
+        <Card>
           <h3 className="mb-2 font-semibold">Exposición por proyecto</h3>
-          <ExpBars risks={risks} onPick={(proyecto) => go("risks", { proyecto, special: "abiertos" })} />
+          <ExpBars rows={d.exposicion_por_proyecto} onPick={(proyecto) => go("risks", { proyecto, special: "abiertos" })} />
         </Card>
 
-        <Card className="p-4">
+        <Card>
           <h3 className="mb-2 font-semibold">Evolución (6 semanas)</h3>
-          <LineChart data={wk} series={[{ key: "exp", label: "Exposición total", color: "#A100FF" }]} />
+          <LineChart data={d.evolucion_semanal} series={[{ key: "exp", label: "Exposición total", color: "#A100FF" }]} />
           <LineChart
-            data={wk}
+            data={d.evolucion_semanal}
             series={[
               { key: "cnt", label: "Abiertos", color: "#868e96" },
               { key: "crit", label: "Críticos", color: "#e03131" },
@@ -86,9 +83,9 @@ export function Dashboard({ api }: { api: AppApi }) {
           />
         </Card>
 
-        <Card className="p-4">
+        <Card>
           <h3 className="mb-2 font-semibold">Carga por responsable</h3>
-          {people.length ? (
+          {d.carga_por_responsable.length ? (
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-muted-foreground">
@@ -98,15 +95,15 @@ export function Dashboard({ api }: { api: AppApi }) {
                 </tr>
               </thead>
               <tbody>
-                {people.map((p) => (
+                {d.carga_por_responsable.map((p) => (
                   <tr
-                    key={p.name}
+                    key={p.responsable}
                     className="cursor-pointer border-t hover:bg-muted"
-                    onClick={() => go("actions", { owner: p.name })}
+                    onClick={() => go("actions", { owner: p.responsable })}
                   >
-                    <td className="py-1.5">{p.name}</td>
-                    <td>{p.pend}</td>
-                    <td className={p.late ? "font-semibold text-red-600" : ""}>{p.late}</td>
+                    <td className="py-1.5">{p.responsable}</td>
+                    <td>{p.pendientes}</td>
+                    <td className={p.retrasadas ? "font-semibold text-red-600" : ""}>{p.retrasadas}</td>
                   </tr>
                 ))}
               </tbody>
@@ -116,11 +113,11 @@ export function Dashboard({ api }: { api: AppApi }) {
           )}
         </Card>
 
-        <Card className="p-4">
+        <Card>
           <h3 className="mb-2 font-semibold">Riesgos críticos</h3>
-          {crit.length ? (
+          {d.criticos.length ? (
             <div className="space-y-2">
-              {crit.map((r) => (
+              {d.criticos.map((r) => (
                 <button
                   key={r.id}
                   type="button"
@@ -129,14 +126,14 @@ export function Dashboard({ api }: { api: AppApi }) {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <b>{r.nombre}</b>
-                    <Pill v={sev(r)} />
+                    <Pill v={r.severidad} />
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {r.proyecto} · {r.responsable} · objetivo {fmt(r.fechaObj)}
-                    {isOverdue(r) ? " · VENCIDO" : ""} · {trend(r)}
+                    {r.vencido ? " · VENCIDO" : ""} · {trendLabel(r.tendencia30d)}
                   </p>
                   <div className="mt-2">
-                    <Bar pct={(sev(r) / 25) * 100} color="#e03131" />
+                    <Bar pct={(r.severidad / 25) * 100} color="#e03131" />
                   </div>
                 </button>
               ))}

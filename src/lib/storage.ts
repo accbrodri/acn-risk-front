@@ -1,21 +1,14 @@
-import { seed } from "@/domain/seed"
-import type { Data } from "@/domain/types"
+// Solo la URL del webhook de Teams queda local: el back no la gestiona.
+const KEY = "radar-riesgos-webhook"
 
-const KEY = "radar-riesgos"
-
-export function load(): Data {
+export function loadWebhook(): string {
   try {
-    const raw = localStorage.getItem(KEY)
-    if (raw) {
-      const d = JSON.parse(raw) as Data
-      if (Array.isArray(d.risks)) return d
-    }
+    return localStorage.getItem(KEY) ?? ""
   } catch {
-    // JSON inválido o localStorage no disponible: usar datos demo.
+    return ""
   }
-  return seed()
 }
 
-export function save(d: Data) {
-  localStorage.setItem(KEY, JSON.stringify(d))
+export function saveWebhook(url: string) {
+  localStorage.setItem(KEY, url)
 }

@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { decisions, execSummary, weeks } from "@/domain/analytics"
+import type { DashboardData } from "@/lib/risksApi"
 import { projTable } from "@/domain/exports"
 import { allActions, delta30, fmt, isLate, isOpen, isOverdue, projectsOf, sev, today, trend } from "@/domain/model"
 import type { ActionRow, Risk } from "@/domain/types"
@@ -10,7 +10,7 @@ import { Pill } from "@/components/shared"
 
 const bySev = (rs: Risk[]) => [...rs].sort((x, y) => sev(y) - sev(x))
 
-export function PrintReport({ kind, risks, onDone }: { kind: ReportKind; risks: Risk[]; onDone: () => void }) {
+export function PrintReport({ kind, risks, dash, onDone }: { kind: ReportKind; risks: Risk[]; dash: DashboardData; onDone: () => void }) {
   useEffect(() => {
     const style = document.createElement("style")
     style.textContent = `@page{size:${kind === "ppt" ? "A4 landscape" : "A4"};margin:12mm}`
@@ -27,25 +27,25 @@ export function PrintReport({ kind, risks, onDone }: { kind: ReportKind; risks: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind])
 
-  return createPortal(<div className="print-only text-[#1d2330]">{body(kind, risks)}</div>, document.body)
+  return createPortal(<div className="print-only text-[#1d2330]">{body(kind, risks, dash)}</div>, document.body)
 }
 
-function body(kind: ReportKind, risks: Risk[]): ReactNode {
+function body(kind: ReportKind, risks: Risk[], dash: DashboardData): ReactNode {
   switch (kind) {
     case "pm":
-      return <PmReport risks={risks} />
+      return <PmReport risks={risks} dash={dash} />
     case "equipo":
       return <EquipoReport risks={risks} />
     case "lider":
-      return <LiderReport risks={risks} />
+      return <LiderReport risks={risks} dash={dash} />
     case "comite":
-      return <ComiteReport risks={risks} />
+      return <ComiteReport risks={risks} dash={dash} />
     case "proyecto":
       return <ProyectoReport risks={risks} />
     case "criticos":
-      return <CriticosReport risks={risks} />
+      return <CriticosReport risks={risks} dash={dash} />
     case "ppt":
-      return <PptReport risks={risks} />
+      return <PptReport risks={risks} dash={dash} />
   }
 }
 
@@ -87,13 +87,13 @@ function Tbl({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   )
 }
 
-function Kpis({ risks }: { risks: Risk[] }) {
+function Kpis({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
   const rs = risks.filter(isOpen)
   const kp = [
-    [rs.length, "Abiertos"],
-    [rs.filter((r) => sev(r) >= 17).length, "Críticos"],
-    [rs.filter(isOverdue).length, "Vencidos"],
-    [allActions(risks).filter(isLate).length, "Acciones retrasadas"],
+    [dash.kpis.riesgos_abiertos, "Abiertos"],
+    [dash.kpis.criticos, "Críticos"],
+    [dash.kpis.vencidos, "Vencidos"],
+    [dash.kpis.acciones_retrasadas, "Acciones retrasadas"],
     [rs.filter((r) => delta30(r) > 0).length, "Aumentaron"],
     [risks.filter((r) => delta30(r) < 0).length, "Disminuyeron"],
   ] as const
@@ -110,8 +110,8 @@ function Kpis({ risks }: { risks: Risk[] }) {
   )
 }
 
-function Evo({ risks }: { risks: Risk[] }) {
-  const wk = weeks(risks)
+function Evo({ dash }: { dash: DashboardData }) {
+  const wk = dash.evolucion_semanal
   return (
     <>
       <LineChart data={wk} series={[{ key: "exp", label: "Exposición total", color: "#A100FF" }]} />
@@ -126,10 +126,10 @@ function Evo({ risks }: { risks: Risk[] }) {
   )
 }
 
-function Decisions({ risks }: { risks: Risk[] }) {
+function Decisions({ dash }: { dash: DashboardData }) {
   return (
     <ol>
-      {decisions(risks).map((d) => (
+      {dash.decisiones.map((d) => (
         <li key={d}>{d}</li>
       ))}
     </ol>
@@ -186,11 +186,11 @@ function RiskBlock({ r }: { r: Risk }) {
   )
 }
 
-function PmReport({ risks }: { risks: Risk[] }) {
+function PmReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
   return (
     <>
       <Head title="Reporte detallado de riesgos" sub="Para PM: detalle completo" />
-      <Kpis risks={risks} />
+      <Kpis risks={risks} dash={dash} />
       <h2>Por proyecto</h2>
       <ProjTable risks={risks} />
       {projectsOf(risks).map((p) => (
@@ -241,14 +241,14 @@ function EquipoReport({ risks }: { risks: Risk[] }) {
   )
 }
 
-function LiderReport({ risks }: { risks: Risk[] }) {
+function LiderReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
   const changed = bySev(risks.filter((r) => delta30(r) !== 0))
   return (
     <>
       <Head title="Riesgos críticos y evolución" sub="Para líderes" />
-      <Kpis risks={risks} />
+      <Kpis risks={risks} dash={dash} />
       <h2>Evolución (6 semanas)</h2>
-      <Evo risks={risks} />
+      <Evo dash={dash} />
       <h2>Cambios de severidad (30 días)</h2>
       <Tbl
         head={["Riesgo", "Proyecto", "Severidad", "Cambio", "Responsable"]}
@@ -262,27 +262,27 @@ function LiderReport({ risks }: { risks: Risk[] }) {
   )
 }
 
-function ComiteReport({ risks }: { risks: Risk[] }) {
+function ComiteReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
   return (
     <>
       <Head title="Resumen para Comité Ejecutivo" sub="Exposición y decisiones necesarias" />
-      <Kpis risks={risks} />
+      <Kpis risks={risks} dash={dash} />
       <h2>Mensajes clave</h2>
-      <p className="whitespace-pre-wrap">{execSummary(risks)}</p>
+      <p className="whitespace-pre-wrap">{dash.resumen_ejecutivo}</p>
       <div className="grid grid-cols-2 gap-4">
         <div>
           <h2>Mapa de calor</h2>
-          <Heat risks={risks} onPick={() => undefined} />
+          <Heat cells={dash.mapa_calor} onPick={() => undefined} />
         </div>
         <div>
           <h2>Evolución</h2>
-          <LineChart data={weeks(risks)} series={[{ key: "exp", label: "Exposición total", color: "#A100FF" }]} />
+          <LineChart data={dash.evolucion_semanal} series={[{ key: "exp", label: "Exposición total", color: "#A100FF" }]} />
         </div>
       </div>
       <h2>Exposición por proyecto</h2>
       <ProjTable risks={risks} />
       <h2>Decisiones necesarias</h2>
-      <Decisions risks={risks} />
+      <Decisions dash={dash} />
     </>
   )
 }
@@ -330,45 +330,45 @@ function ProyectoReport({ risks }: { risks: Risk[] }) {
   )
 }
 
-function CriticosReport({ risks }: { risks: Risk[] }) {
+function CriticosReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
   const crit = bySev(risks.filter((r) => isOpen(r) && sev(r) >= 17))
   return (
     <>
       <Head title="Riesgos críticos" sub="Severidad 17–25" />
       {crit.length ? crit.map((r) => <RiskBlock key={r.id} r={r} />) : <p>No hay riesgos críticos abiertos.</p>}
       <h2>Decisiones necesarias</h2>
-      <Decisions risks={risks} />
+      <Decisions dash={dash} />
     </>
   )
 }
 
-function PptReport({ risks }: { risks: Risk[] }) {
+function PptReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
   const crit = bySev(risks.filter((r) => isOpen(r) && sev(r) >= 17))
   return (
     <>
       <section className="break-before-page">
         <h1 className="text-4xl font-bold">🛡️ Estado de riesgos del portafolio</h1>
         <p className="text-xl text-gray-500">{fmt(today())}</p>
-        <Kpis risks={risks} />
+        <Kpis risks={risks} dash={dash} />
       </section>
       <section className="break-before-page">
         <h1 className="text-3xl font-bold">Mensajes clave</h1>
-        <p className="whitespace-pre-wrap text-lg">{execSummary(risks)}</p>
+        <p className="whitespace-pre-wrap text-lg">{dash.resumen_ejecutivo}</p>
       </section>
       <section className="break-before-page">
         <h1 className="text-3xl font-bold">Mapa de calor y exposición</h1>
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <Heat risks={risks} onPick={() => undefined} />
+            <Heat cells={dash.mapa_calor} onPick={() => undefined} />
           </div>
           <div>
-            <ExpBars risks={risks} onPick={() => undefined} />
+            <ExpBars rows={dash.exposicion_por_proyecto} onPick={() => undefined} />
           </div>
         </div>
       </section>
       <section className="break-before-page">
         <h1 className="text-3xl font-bold">Evolución del riesgo (6 semanas)</h1>
-        <Evo risks={risks} />
+        <Evo dash={dash} />
       </section>
       <section className="break-before-page">
         <h1 className="text-3xl font-bold">Riesgos críticos</h1>
@@ -380,7 +380,7 @@ function PptReport({ risks }: { risks: Risk[] }) {
       <section className="break-before-page">
         <h1 className="text-3xl font-bold">Decisiones requeridas</h1>
         <div className="text-lg">
-          <Decisions risks={risks} />
+          <Decisions dash={dash} />
         </div>
       </section>
     </>
