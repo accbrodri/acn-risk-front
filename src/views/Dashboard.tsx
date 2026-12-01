@@ -1,6 +1,6 @@
 import { fmt, trendLabel } from "@/domain/model"
 import type { AppApi } from "@/components/api"
-import { useDashboard } from "@/lib/useRisks"
+import { useDashboard, useSummary } from "@/lib/useRisks"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { ExpBars, Heat, LineChart, RoadMap } from "@/components/charts"
@@ -9,6 +9,7 @@ import { Bar, Kpi, Pill } from "@/components/shared"
 export function Dashboard({ api }: { api: AppApi }) {
   const { risks, go, openRisk } = api
   const dash = useDashboard()
+  const summary = useSummary()
 
   if (dash.isError) return <p className="text-red-600">No se pudo cargar el dashboard: {dash.error.message}</p>
   if (!dash.data) return <p className="text-muted-foreground">Cargando dashboard…</p>
@@ -50,15 +51,16 @@ export function Dashboard({ api }: { api: AppApi }) {
               <Button size="sm" variant="outline" onClick={api.copyTeams}>
                 Copiar
               </Button>
-              <Button size="sm" variant="outline" onClick={api.sendTeams}>
-                Enviar a Teams
+              <Button size="sm" variant="outline" onClick={() => summary.mutate()} disabled={summary.isPending}>
+                {summary.isPending ? "Generando…" : "Regenerar"}
               </Button>
               <Button size="sm" onClick={() => api.print("comite")}>
                 PDF Comité
               </Button>
             </div>
           </div>
-          <p className="whitespace-pre-line text-sm">{d.resumen_ejecutivo}</p>
+          <p className="whitespace-pre-line text-sm">{summary.data?.resumen ?? d.resumen_ejecutivo}</p>
+          {summary.isError && <p className="text-sm text-destructive">{summary.error.message}</p>}
         </Card>
 
         <Card>
@@ -89,9 +91,9 @@ export function Dashboard({ api }: { api: AppApi }) {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-muted-foreground">
-                  <th className="py-1">Responsable</th>
-                  <th>Pendientes</th>
-                  <th>Retrasadas</th>
+                  <th className="px-2 py-1">Responsable</th>
+                  <th className="px-2">Pendientes</th>
+                  <th className="px-2">Retrasadas</th>
                 </tr>
               </thead>
               <tbody>
@@ -101,9 +103,9 @@ export function Dashboard({ api }: { api: AppApi }) {
                     className="cursor-pointer border-t hover:bg-muted"
                     onClick={() => go("actions", { owner: p.responsable })}
                   >
-                    <td className="py-1.5">{p.responsable}</td>
-                    <td>{p.pendientes}</td>
-                    <td className={p.retrasadas ? "font-semibold text-red-600" : ""}>{p.retrasadas}</td>
+                    <td className="px-2 py-1.5">{p.responsable}</td>
+                    <td className="px-2">{p.pendientes}</td>
+                    <td className={p.retrasadas ? "px-2 font-semibold text-red-600" : "px-2"}>{p.retrasadas}</td>
                   </tr>
                 ))}
               </tbody>

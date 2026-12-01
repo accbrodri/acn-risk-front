@@ -5,7 +5,8 @@ import { AEST, COL, fmt, isLate, lvl, peopleOf, projectsOf, sev } from "@/domain
 import type { ActionRow } from "@/domain/types"
 import type { AppApi } from "@/components/api"
 import { Card } from "@/components/ui/card"
-import { Bar, Pill, Tag, inputCls } from "@/components/shared"
+import { Bar, EstadoTag, Pill, SortTh, inputCls } from "@/components/shared"
+import { useSort } from "@/lib/useSort"
 import { ModeToggle } from "@/views/Risks"
 import { cn } from "@/lib/utils"
 
@@ -13,8 +14,19 @@ type Mode = "lista" | "cards"
 
 export function Actions({ api }: { api: AppApi }) {
   const { filters: f, setFilters, openRisk, risks } = api
-  const [mode, setMode] = useState<Mode>("lista")
+  const [mode, setMode] = useState<Mode>("cards")
   const { data: rows = [] } = useActions({ owner: f.owner, proyecto: f.proyecto, aest: f.aest, late: f.late })
+  const { sorted, sort, toggle } = useSort(rows, {
+    accion: (a) => a.accion,
+    riesgo: (a) => a.r.nombre,
+    responsable: (a) => a.responsable,
+    fecha: (a) => a.fecha,
+    prioridad: (a) => a.prioridad,
+    estado: (a) => a.estado,
+    avance: (a) => a.avance,
+    comentario: (a) => a.comentario ?? "",
+    actualizado: (a) => a.actualizado,
+  })
 
   return (
     <div className="space-y-4">
@@ -55,23 +67,23 @@ export function Actions({ api }: { api: AppApi }) {
       </Card>
 
       {mode === "lista" ? (
-        <Card className="overflow-x-auto">
+        <Card className="overflow-x-auto p-0">
           <table className="w-full text-sm">
             <thead className="bg-muted text-left text-xs text-muted-foreground">
               <tr>
-                <th className="p-2">Acción</th>
-                <th className="p-2">Riesgo / Proyecto</th>
-                <th className="p-2">Responsable</th>
-                <th className="p-2">Compromiso</th>
-                <th className="p-2">Prioridad</th>
-                <th className="p-2">Estado</th>
-                <th className="p-2">Avance</th>
-                <th className="p-2">Comentario</th>
-                <th className="p-2">Actualizado</th>
+                <SortTh k="accion" label="Acción" sort={sort} onToggle={toggle} />
+                <SortTh k="riesgo" label="Riesgo / Proyecto" sort={sort} onToggle={toggle} />
+                <SortTh k="responsable" label="Responsable" sort={sort} onToggle={toggle} />
+                <SortTh k="fecha" label="Compromiso" sort={sort} onToggle={toggle} />
+                <SortTh k="prioridad" label="Prioridad" sort={sort} onToggle={toggle} />
+                <SortTh k="estado" label="Estado" sort={sort} onToggle={toggle} />
+                <SortTh k="avance" label="Avance" sort={sort} onToggle={toggle} />
+                <SortTh k="comentario" label="Comentario" sort={sort} onToggle={toggle} />
+                <SortTh k="actualizado" label="Actualizado" sort={sort} onToggle={toggle} />
               </tr>
             </thead>
-            <tbody>
-              {rows.map((a) => (
+            <tbody className="[&_td]:py-3">
+              {sorted.map((a) => (
                 <tr key={a.id} className="cursor-pointer border-t hover:bg-muted/50" onClick={() => openRisk(a.r.id)}>
                   <td className="p-2 font-medium">{a.accion}</td>
                   <td className="p-2">
@@ -88,7 +100,7 @@ export function Actions({ api }: { api: AppApi }) {
                   </td>
                   <td className="p-2">{a.prioridad}</td>
                   <td className="p-2">
-                    <Tag>{a.estado}</Tag>
+                    <EstadoTag estado={a.estado} />
                   </td>
                   <td className="w-40 p-2">
                     <Bar pct={a.avance} />
@@ -130,7 +142,7 @@ function ActionCard({ a, onOpen }: { a: ActionRow; onOpen: () => void }) {
       style={{ "--sev": COL[lvl(sev(a.r))] } as CSSProperties}
     >
       <div className="flex items-center justify-between gap-2">
-        <Tag>{a.estado}</Tag>
+        <EstadoTag estado={a.estado} />
         <Pill v={sev(a.r)} />
       </div>
       <h3 className="font-semibold">{a.accion}</h3>

@@ -1,10 +1,10 @@
 import { useState } from "react"
 import { blankRisk } from "@/domain/mutations"
-import { useRisk, useRiskMutations, useSimilar } from "@/lib/useRisks"
+import { useDraftUpdate, useEstimate, useRisk, useRiskMutations, useSimilar, useSuggestions } from "@/lib/useRisks"
 import type { ActionPatch } from "@/lib/risksApi"
+import type { Estimate } from "@/lib/aiApi"
 import type { RiskForm, UpdateForm } from "@/domain/mutations"
 import { addD, CATS, ESC, ESTADOS, fmt, isLate, prioOf, PRIOS, SC, today, peopleOf, projectsOf } from "@/domain/model"
-import { suggest } from "@/domain/ai"
 import type { Accion, Risk } from "@/domain/types"
 import type { AppApi } from "@/components/api"
 import { Button } from "@/components/ui/button"
@@ -59,8 +59,13 @@ function RiskEditor({
   const { risks, openRisk } = api
   const m = useRiskMutations()
   const sim = useSimilar(isNew ? null : id)
+  const sug = useSuggestions(isNew ? null : id)
+  const sugerencias = (sug.data ?? []).filter((s) => !current.acciones.some((a) => a.accion === s.accion)).slice(0, 6)
   const [form, setForm] = useState<RiskForm>(() => toForm(current))
   const [upd, setUpd] = useState<UpdateForm>(emptyUpdate)
+  const [estim, setEstim] = useState<Estimate | null>(null)
+  const draft = useDraftUpdate()
+  const estimate = useEstimate()
   const [na, setNa] = useState({ accion: "", resp: isNew ? "" : current.responsable, fecha: addD(14), prio: isNew ? "Media" : prioOf(current) })
 
   const set = <K extends keyof RiskForm>(k: K, v: RiskForm[K]) => setForm((f) => ({ ...f, [k]: v }))
@@ -78,9 +83,27 @@ function RiskEditor({
         onSuccess: (r) => {
           setForm(toForm(r))
           setUpd(emptyUpdate())
+          setEstim(null)
         },
       },
     )
+  }
+
+  function redactar() {
+    draft.mutate(
+      { riskId: id, notas: upd.nota },
+      { onSuccess: (r) => setUpd((u) => ({ ...u, nota: r.nota })), onError: (e) => alert(e.message) },
+    )
+  }
+
+  function estimar() {
+    estimate.mutate(id, {
+      onSuccess: (r) => {
+        setEstim(r)
+        setUpd((u) => ({ ...u, prob: String(r.prob), imp: String(r.imp) }))
+      },
+      onError: (e) => alert(e.message),
+    })
   }
 
   function addPlan() {
@@ -107,6 +130,7 @@ function RiskEditor({
           </DialogDescription>
         </DialogHeader>
 
+        <fieldset disabled={!api.canEditRisk} className="contents [&>section]:rounded-lg [&>section]:border [&>section]:p-4 [&_textarea:disabled]:field-sizing-content [&_:disabled]:cursor-default [&_:disabled]:appearance-none [&_:disabled]:border-transparent [&_:disabled]:bg-transparent [&_:disabled]:px-0 [&_:disabled]:opacity-100">
         <section className="grid gap-3 sm:grid-cols-2">
           <Field label="Proyecto / iniciativa *">
             <input className={inputCls} list="dlProj" value={form.proyecto} onChange={(e) => set("proyecto", e.target.value)} />
@@ -169,14 +193,15 @@ function RiskEditor({
             <input type="date" className={inputCls} value={form.fechaObj} onChange={(e) => set("fechaObj", e.target.value)} />
           </Field>
         </section>
+        </fieldset>
 
         <DialogFooter>
-          {!isNew && (
+          {api.canEditRisk && !isNew && (
             <Button variant="destructive" onClick={removeRisk} className="mr-auto">
               Eliminar riesgo
             </Button>
           )}
-          <Button onClick={save}>Guardar</Button>
+          {api.canEditRisk && <Button onClick={save}>Guardar</Button>}
         </DialogFooter>
 
         {isNew ? (
@@ -235,9 +260,22 @@ function RiskEditor({
                   />
                 </Field>
               </div>
-              <Button size="sm" onClick={registerUpdate}>
-                Registrar avance
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={redactar} disabled={draft.isPending}>
+                  {draft.isPending ? "Redactando…" : "Redactar con IA"}
+                </Button>
+                <Button size="sm" variant="outline" onClick={estimar} disabled={estimate.isPending}>
+                  {estimate.isPending ? "Estimando…" : "Estimar con IA"}
+                </Button>
+                <Button size="sm" onClick={registerUpdate}>
+                  Registrar avance
+                </Button>
+              </div>
+              {estim && (
+                <p className="text-sm text-muted-foreground">
+                  IA sugiere probabilidad {estim.prob} e impacto {estim.imp}: {estim.motivo} Revisa y registra el avance para aceptarlo.
+                </p>
+              )}
             </section>
 
             <section className="grid gap-4 lg:grid-cols-2">
@@ -294,20 +332,20 @@ function RiskEditor({
             <section className="space-y-2">
               <h4 className="font-semibold">Sugerencias</h4>
               <div className="flex flex-wrap gap-2">
-                {suggest(risks, current)
-                  .slice(0, 6)
-                  .map((s) => (
-                    <div key={s.accion} className="flex items-center gap-2 rounded-lg border p-2 text-sm">
-                      <span>
-                        {s.accion} <Tag>{s.src}</Tag>
-                      </span>
-                      <Button size="sm" variant="outline" onClick={() => current && m.addSuggested.mutate({ risk: current, s })}>
-                        + Agregar
-                      </Button>
-                    </div>
-                  ))}
+                {sugerencias.map((s) => (
+                  <div key={s.accion} title={s.motivo} className="flex items-center gap-2 rounded-lg border p-2 text-sm">
+                    <span>
+                      {s.accion} <Tag>IA</Tag>
+                    </span>
+                    <Button size="sm" variant="outline" onClick={() => m.addSuggested.mutate({ risk: current, s })}>
+                      + Agregar
+                    </Button>
+                  </div>
+                ))}
               </div>
-              {!suggest(risks, current).length && <p className="text-sm text-muted-foreground">Sin sugerencias nuevas.</p>}
+              {sug.isPending && <p className="text-sm text-muted-foreground">Generando sugerencias…</p>}
+              {sug.isError && <p className="text-sm text-destructive">No se pudieron generar sugerencias.</p>}
+              {sug.isSuccess && !sugerencias.length && <p className="text-sm text-muted-foreground">Sin sugerencias nuevas.</p>}
             </section>
 
             <section className="space-y-2">
@@ -364,7 +402,7 @@ function ActionRowCells({ riskId, a, late }: { riskId: string; a: Accion; late: 
   )
 
   return (
-    <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-3 rounded-lg border px-3 py-4 sm:grid-cols-2 lg:grid-cols-4">
       <Field label="Acción" span>
         {text("accion")}
       </Field>

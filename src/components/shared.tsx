@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { type SortState } from "@/lib/useSort"
 import { COL, lvl } from "@/domain/model"
 
 export const inputCls =
@@ -20,11 +21,36 @@ export function Tag({ children }: { children: ReactNode }) {
   return <span className="inline-block rounded bg-zinc-100 px-1.5 py-0.5 text-xs">{children}</span>
 }
 
+const SEMAFORO: Record<string, string> = { Pendiente: "#dc2626", "En curso": "#b45309", Completada: "#15803d" }
+
+export function EstadoTag({ estado }: { estado: string }) {
+  return <Tag><span className="font-semibold" style={{ color: SEMAFORO[estado] }}>{estado}</span></Tag>
+}
+
 export function Bar({ pct, color }: { pct: number; color?: string }) {
   return (
     <div className="h-2 w-full overflow-hidden rounded bg-zinc-200">
       <div className="h-full" style={{ width: `${pct}%`, background: color ?? "var(--primary)" }} />
     </div>
+  )
+}
+
+export function SortTh<K extends string>({
+  k,
+  label,
+  sort,
+  onToggle,
+}: {
+  k: K
+  label: string
+  sort: SortState<K>
+  onToggle: (k: K) => void
+}) {
+  const dir = sort?.key === k ? sort.dir : null
+  return (
+    <th className="cursor-pointer p-2 whitespace-nowrap select-none hover:text-foreground" onClick={() => onToggle(k)}>
+      {label} {dir === "asc" ? "▲" : dir === "desc" ? "▼" : ""}
+    </th>
   )
 }
 

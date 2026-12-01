@@ -22,7 +22,7 @@ const REPORTS: { kind: ReportKind; icon: LucideIcon; title: string; desc: string
 ]
 
 export function Reports({ api }: { api: AppApi }) {
-  const { webhook: savedWebhook, setWebhook, resetFilters, print, sendTeams, copyTeams } = api
+  const { webhook: savedWebhook, setWebhook, resetFilters, print, printing, sendTeams, copyTeams } = api
   const m = useRiskMutations()
   const dash = useDashboard()
   const [webhook, setWebhookInput] = useState(savedWebhook)
@@ -48,6 +48,7 @@ export function Reports({ api }: { api: AppApi }) {
             <button
               key={r.kind}
               type="button"
+              disabled={printing !== null}
               onClick={() => print(r.kind)}
               className="group flex flex-col gap-4 rounded-xl border bg-card p-5 text-left shadow-sm transition hover:border-primary hover:shadow-md"
             >
@@ -55,7 +56,7 @@ export function Reports({ api }: { api: AppApi }) {
                 <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
                   <r.icon className="size-5" />
                 </div>
-                <span className="text-sm font-medium text-primary">Generar PDF</span>
+                <span className="text-sm font-medium text-primary">{printing === r.kind ? "Generando con IA…" : "Generar PDF"}</span>
               </div>
               <div className="flex-1 space-y-1">
                 <h3 className="font-medium">{r.title}</h3>

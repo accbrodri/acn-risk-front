@@ -1,6 +1,6 @@
 import { useState } from "react"
-import { answer, detect as parseRisks, type Detected } from "@/domain/ai"
-import type { ChatMsg, DetItem, ReportKind, View, AppApi } from "@/components/api"
+import { askAI, detectRisks, presentationTexts, reportNarrative } from "@/lib/aiApi"
+import type { ChatMsg, DetItem, PrintJob, ReportKind, View, AppApi } from "@/components/api"
 import { Header } from "@/components/Header"
 import { PrintReport } from "@/components/PrintReport"
 import { RiskDialog } from "@/components/RiskDialog"
@@ -39,10 +39,13 @@ export default function App() {
   const [view, setView] = useState<View>("dash")
   const [filters, setFiltersState] = useState<Filters>({})
   const [modal, setModal] = useState<{ id: string; isNew: boolean } | null>(null)
-  const [printKind, setPrintKind] = useState<ReportKind | null>(null)
+  const [printJob, setPrintJob] = useState<PrintJob | null>(null)
+  const [printing, setPrinting] = useState<ReportKind | null>(null)
   const [chat, setChat] = useState<ChatMsg[]>(CHAT_INIT)
   const [detText, setDetText] = useState(DET_INIT)
   const [det, setDet] = useState<DetItem[]>([])
+  const [asking, setAsking] = useState(false)
+  const [detecting, setDetecting] = useState(false)
 
   if (me.isLoading) return <div className="p-8 text-muted-foreground">Cargando sesión…</div>
   const user = me.data
@@ -59,6 +62,7 @@ export default function App() {
   const api: AppApi = {
     webhook,
     risks,
+    canEditRisk: role !== "project_team",
     setWebhook: (url) => {
       saveWebhook(url)
       setWebhookState(url)
@@ -71,7 +75,22 @@ export default function App() {
       setFiltersState(f)
     },
     openRisk: (id) => setModal(id ? { id, isNew: false } : { id: uid(), isNew: true }),
-    print: setPrintKind,
+    print: async (kind) => {
+      if (printing) return
+      setPrinting(kind)
+      try {
+        const job: PrintJob =
+          kind === "ppt"
+            ? { kind, presentacion: await presentationTexts() }
+            : { kind, narrativa: await reportNarrative(kind) }
+        setPrintJob(job)
+      } catch (e) {
+        alert("No se pudo generar el contenido con IA: " + (e instanceof Error ? e.message : String(e)))
+      } finally {
+        setPrinting(null)
+      }
+    },
+    printing,
     sendTeams: () => {
       if (!webhook) {
         setView("reports")
@@ -93,21 +112,39 @@ export default function App() {
     },
     ai: {
       chat,
-      ask: (q) => {
+      asking,
+      detecting,
+      creating: m.createDetected.isPending,
+      ask: async (q) => {
         if (!q.trim()) return
-        setChat((c) => [...c, { me: true, t: q }, { me: false, t: answer(risks, q) }])
-        setView("ai")
+        setAsking(true)
+        try {
+          const { respuesta } = await askAI(q)
+          setChat((c) => [...c, { me: true, t: q }, { me: false, t: respuesta }])
+          setView("ai")
+        } catch (e) {
+          alert("No se pudo consultar la IA: " + (e instanceof Error ? e.message : String(e)))
+        } finally {
+          setAsking(false)
+        }
       },
       detText,
       setDetText,
       det,
-      detect: () => {
-        const found = parseRisks(detText)
-        if (!found.length) {
-          alert("No se detectaron riesgos en el texto.")
-          return
+      detect: async () => {
+        setDetecting(true)
+        try {
+          const found = await detectRisks(detText)
+          if (!found.length) {
+            alert("No se detectaron riesgos en el texto.")
+            return
+          }
+          setDet(found.map((d) => ({ ...d, on: true })))
+        } catch (e) {
+          alert("No se pudo detectar riesgos: " + (e instanceof Error ? e.message : String(e)))
+        } finally {
+          setDetecting(false)
         }
-        setDet(found.map((d: Detected) => ({ ...d, on: true })))
       },
       toggleDet: (i) => setDet((list) => list.map((d, j) => (j === i ? { ...d, on: !d.on } : d))),
       createDet: (proyecto, responsable) => {
@@ -116,7 +153,7 @@ export default function App() {
           return
         }
         m.createDetected.mutate(
-          { items: det.filter((d) => d.on), proyecto, responsable, risks },
+          { items: det.filter((d) => d.on), proyecto, responsable },
           {
             onSuccess: () => {
               setDet([])
@@ -145,7 +182,7 @@ export default function App() {
       {modal !== null && (
         <RiskDialog key={modal.id} api={api} id={modal.id} isNew={modal.isNew} onClose={() => setModal(null)} />
       )}
-      {printKind && dash.data && <PrintReport kind={printKind} risks={risks} dash={dash.data} onDone={() => setPrintKind(null)} />}
+      {printJob && dash.data && <PrintReport job={printJob} risks={risks} dash={dash.data} onDone={() => setPrintJob(null)} />}
     </div>
   )
 }

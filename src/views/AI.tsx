@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card"
 import { Textarea } from "@/components/ui/textarea"
 import { Pill, Tag, inputCls } from "@/components/shared"
 import { cn } from "@/lib/utils"
+import { useSummary } from "@/lib/useRisks"
 
 const QUESTIONS = [
   "¿Cuántos riesgos abiertos hay?",
@@ -19,7 +20,6 @@ const QUESTIONS = [
   "¿Cómo ha evolucionado el riesgo?",
   "¿Hay riesgos similares entre proyectos?",
   "¿Qué recomiendas hacer?",
-  "Resumen ejecutivo",
 ]
 
 export function AI({ api }: { api: AppApi }) {
@@ -28,10 +28,11 @@ export function AI({ api }: { api: AppApi }) {
   const [proyecto, setProyecto] = useState<string | undefined>(undefined)
   const [responsable, setResponsable] = useState("")
   const chatRef = useRef<HTMLDivElement>(null)
+  const summary = useSummary()
 
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight })
-  }, [ai.chat])
+  }, [ai.chat, ai.asking])
 
   const projects = projectsOf(risks)
   const proyectoVal = proyecto ?? projects[0] ?? ""
@@ -44,6 +45,16 @@ export function AI({ api }: { api: AppApi }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <Card className="space-y-3 p-4 lg:col-span-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-semibold">📋 Resumen ejecutivo del portafolio</h3>
+          <Button size="sm" onClick={() => summary.mutate()} disabled={summary.isPending}>
+            {summary.isPending ? "Generando…" : "Generar resumen"}
+          </Button>
+        </div>
+        {summary.data && <p className="whitespace-pre-line text-sm">{summary.data.resumen}</p>}
+        {summary.isError && <p className="text-sm text-destructive">{summary.error.message}</p>}
+      </Card>
       <Card className="space-y-3 p-4">
         <h3 className="font-semibold">💬 Conversa con tus riesgos</h3>
         <div ref={chatRef} className="flex h-80 flex-col gap-2 overflow-y-auto rounded-lg bg-muted p-3">
@@ -58,6 +69,11 @@ export function AI({ api }: { api: AppApi }) {
               {m.t}
             </div>
           ))}
+          {ai.asking && (
+            <div className="max-w-[85%] rounded-lg border bg-card px-3 py-2 text-sm text-muted-foreground">
+              Risk Krono está analizando tus riesgos…
+            </div>
+          )}
         </div>
         <form onSubmit={submit} className="flex gap-2">
           <input
@@ -67,11 +83,13 @@ export function AI({ api }: { api: AppApi }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <Button type="submit">Preguntar</Button>
+          <Button type="submit" disabled={ai.asking}>
+            {ai.asking ? "Risk Krono busca la respuesta…" : "Preguntar"}
+          </Button>
         </form>
         <div className="flex flex-wrap gap-2">
           {QUESTIONS.map((question) => (
-            <Button key={question} size="sm" variant="secondary" onClick={() => ai.ask(question)}>
+            <Button key={question} size="sm" variant="secondary" disabled={ai.asking} onClick={() => ai.ask(question)}>
               {question}
             </Button>
           ))}
@@ -85,7 +103,9 @@ export function AI({ api }: { api: AppApi }) {
           un plan de mitigación.
         </p>
         <Textarea rows={7} value={ai.detText} onChange={(e) => ai.setDetText(e.target.value)} />
-        <Button onClick={ai.detect}>Analizar texto</Button>
+        <Button onClick={ai.detect} disabled={ai.detecting}>
+          {ai.detecting ? "Risk Krono lee el texto con atención…" : "Analizar texto"}
+        </Button>
 
         {ai.det.length > 0 && (
           <>
@@ -133,7 +153,9 @@ export function AI({ api }: { api: AppApi }) {
                 <span>Responsable</span>
                 <input className={inputCls} list="dlPeople" value={responsable} onChange={(e) => setResponsable(e.target.value)} />
               </label>
-              <Button onClick={() => ai.createDet(proyectoVal, responsable)}>Crear riesgos + plan sugerido</Button>
+              <Button onClick={() => ai.createDet(proyectoVal, responsable)} disabled={ai.creating}>
+                {ai.creating ? "Risk Krono crea tus riesgos y planes…" : "Crear riesgos + plan sugerido"}
+              </Button>
             </div>
             <datalist id="dlProj">
               {projects.map((p) => (

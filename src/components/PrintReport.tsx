@@ -2,18 +2,19 @@ import { useEffect, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { DashboardData } from "@/lib/risksApi"
 import { projTable } from "@/domain/exports"
-import { allActions, delta30, fmt, isLate, isOpen, isOverdue, projectsOf, sev, today, trend } from "@/domain/model"
+import { COL, allActions, delta30, fmt, isLate, isOpen, isOverdue, lvl, projectsOf, sev, today, trend } from "@/domain/model"
 import type { ActionRow, Risk } from "@/domain/types"
-import type { ReportKind } from "@/components/api"
+import type { PrintJob } from "@/components/api"
+import type { Narrative, Presentation } from "@/lib/aiApi"
 import { ExpBars, Heat, LineChart } from "@/components/charts"
 import { Pill } from "@/components/shared"
 
 const bySev = (rs: Risk[]) => [...rs].sort((x, y) => sev(y) - sev(x))
 
-export function PrintReport({ kind, risks, dash, onDone }: { kind: ReportKind; risks: Risk[]; dash: DashboardData; onDone: () => void }) {
+export function PrintReport({ job, risks, dash, onDone }: { job: PrintJob; risks: Risk[]; dash: DashboardData; onDone: () => void }) {
   useEffect(() => {
     const style = document.createElement("style")
-    style.textContent = `@page{size:${kind === "ppt" ? "A4 landscape" : "A4"};margin:12mm}`
+    style.textContent = job.kind === "ppt" ? "@page{size:280mm 158mm;margin:0}" : "@page{size:A4;margin:12mm}"
     document.head.append(style)
     const timer = window.setTimeout(() => {
       window.print()
@@ -25,50 +26,60 @@ export function PrintReport({ kind, risks, dash, onDone }: { kind: ReportKind; r
     }
     // Se imprime una sola vez por apertura: onDone es estable en el padre.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind])
+  }, [job.kind])
 
-  return createPortal(<div className="print-only text-[#1d2330]">{body(kind, risks, dash)}</div>, document.body)
+  return createPortal(<div className="print-only">{body(job, risks, dash)}</div>, document.body)
 }
 
-function body(kind: ReportKind, risks: Risk[], dash: DashboardData): ReactNode {
-  switch (kind) {
+function body(job: PrintJob, risks: Risk[], dash: DashboardData): ReactNode {
+  switch (job.kind) {
     case "pm":
-      return <PmReport risks={risks} dash={dash} />
+      return <PmReport risks={risks} dash={dash} narrativa={job.narrativa} />
     case "equipo":
-      return <EquipoReport risks={risks} />
+      return <EquipoReport risks={risks} narrativa={job.narrativa} />
     case "lider":
-      return <LiderReport risks={risks} dash={dash} />
+      return <LiderReport risks={risks} dash={dash} narrativa={job.narrativa} />
     case "comite":
-      return <ComiteReport risks={risks} dash={dash} />
+      return <ComiteReport risks={risks} dash={dash} narrativa={job.narrativa} />
     case "proyecto":
-      return <ProyectoReport risks={risks} />
+      return <ProyectoReport risks={risks} narrativa={job.narrativa} />
     case "criticos":
-      return <CriticosReport risks={risks} dash={dash} />
+      return <CriticosReport risks={risks} dash={dash} narrativa={job.narrativa} />
     case "ppt":
-      return <PptReport risks={risks} dash={dash} />
+      return <PptReport risks={risks} dash={dash} presentacion={job.presentacion} />
   }
 }
 
 function Head({ title, sub }: { title: string; sub: string }) {
   return (
-    <>
+    <header className="print-band mb-3">
       <h1 className="m-0 text-2xl font-bold">{title}</h1>
-      <p className="text-sm text-gray-500">
+      <p className="text-sm">
         {sub} · Generado el {fmt(today())} · Risk Krono
       </p>
-    </>
+    </header>
+  )
+}
+
+function Analisis({ parrafos }: { parrafos: string[] }) {
+  return (
+    <section className="rounded-lg border-l-4 border-[#a100ff] bg-[#f5f6fa] p-3">
+      <h2>Análisis</h2>
+      {parrafos.map((p, i) => (
+        <p key={i}>{p}</p>
+      ))}
+      <p className="text-xs text-gray-500">Redactado con IA a partir de los datos del portafolio. Revisar antes de distribuir.</p>
+    </section>
   )
 }
 
 function Tbl({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   return (
-    <table className="my-2 w-full border-collapse text-xs">
+    <table className="my-2 w-full text-xs">
       <thead>
         <tr>
           {head.map((h) => (
-            <th key={h} className="border bg-gray-100 p-1 text-left">
-              {h}
-            </th>
+            <th key={h}>{h}</th>
           ))}
         </tr>
       </thead>
@@ -76,9 +87,7 @@ function Tbl({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
         {rows.map((row, i) => (
           <tr key={i}>
             {row.map((cell, j) => (
-              <td key={j} className="border p-1 align-top">
-                {cell}
-              </td>
+              <td key={j}>{cell}</td>
             ))}
           </tr>
         ))}
@@ -100,8 +109,8 @@ function Kpis({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
   return (
     <div className="my-3 grid grid-cols-6 gap-2">
       {kp.map(([n, label]) => (
-        <div key={label} className="rounded-lg border p-2">
-          <b className="text-2xl">{n}</b>
+        <div key={label} className="rounded-lg border border-t-4 border-[#e3e6ee] border-t-[#a100ff] bg-white p-2">
+          <b className="text-2xl text-[#4b0082]">{n}</b>
           <br />
           <span className="text-sm text-gray-500">{label}</span>
         </div>
@@ -143,7 +152,10 @@ function ProjTable({ risks }: { risks: Risk[] }) {
 
 function RiskBlock({ r }: { r: Risk }) {
   return (
-    <div className="my-2.5 break-inside-avoid rounded-lg border p-2.5">
+    <div
+      className="my-2.5 break-inside-avoid rounded-lg border border-l-4 border-[#e3e6ee] p-2.5"
+      style={{ borderLeftColor: COL[lvl(sev(r))] }}
+    >
       <h3 className="m-0 text-base font-semibold">
         <Pill v={sev(r)} /> {r.nombre}
       </h3>
@@ -186,10 +198,11 @@ function RiskBlock({ r }: { r: Risk }) {
   )
 }
 
-function PmReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
+function PmReport({ risks, dash, narrativa }: { risks: Risk[]; dash: DashboardData; narrativa: Narrative }) {
   return (
     <>
       <Head title="Reporte detallado de riesgos" sub="Para PM: detalle completo" />
+      <Analisis parrafos={narrativa.parrafos} />
       <Kpis risks={risks} dash={dash} />
       <h2>Por proyecto</h2>
       <ProjTable risks={risks} />
@@ -205,12 +218,13 @@ function PmReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
   )
 }
 
-function EquipoReport({ risks }: { risks: Risk[] }) {
+function EquipoReport({ risks, narrativa }: { risks: Risk[]; narrativa: Narrative }) {
   const pend = allActions(risks).filter((a) => a.estado !== "Completada")
   const names = [...new Set(pend.map((a) => a.responsable))].sort()
   return (
     <>
       <Head title="Plan de acción del equipo" sub="Para el equipo: acciones y responsables" />
+      <Analisis parrafos={narrativa.parrafos} />
       {names.map((name) => {
         const as = pend
           .filter((a) => a.responsable === name)
@@ -241,11 +255,12 @@ function EquipoReport({ risks }: { risks: Risk[] }) {
   )
 }
 
-function LiderReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
+function LiderReport({ risks, dash, narrativa }: { risks: Risk[]; dash: DashboardData; narrativa: Narrative }) {
   const changed = bySev(risks.filter((r) => delta30(r) !== 0))
   return (
     <>
       <Head title="Riesgos críticos y evolución" sub="Para líderes" />
+      <Analisis parrafos={narrativa.parrafos} />
       <Kpis risks={risks} dash={dash} />
       <h2>Evolución (6 semanas)</h2>
       <Evo dash={dash} />
@@ -262,10 +277,11 @@ function LiderReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
   )
 }
 
-function ComiteReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
+function ComiteReport({ risks, dash, narrativa }: { risks: Risk[]; dash: DashboardData; narrativa: Narrative }) {
   return (
     <>
       <Head title="Resumen para Comité Ejecutivo" sub="Exposición y decisiones necesarias" />
+      <Analisis parrafos={narrativa.parrafos} />
       <Kpis risks={risks} dash={dash} />
       <h2>Mensajes clave</h2>
       <p className="whitespace-pre-wrap">{dash.resumen_ejecutivo}</p>
@@ -287,10 +303,11 @@ function ComiteReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
   )
 }
 
-function ProyectoReport({ risks }: { risks: Risk[] }) {
+function ProyectoReport({ risks, narrativa }: { risks: Risk[]; narrativa: Narrative }) {
   const actions = allActions(risks)
   return (
     <>
+      <Analisis parrafos={narrativa.parrafos} />
       {projectsOf(risks).map((p) => {
         const rs = bySev(risks.filter((r) => r.proyecto === p && isOpen(r)))
         const la = actions.filter((a) => a.r.proyecto === p && isLate(a))
@@ -330,11 +347,12 @@ function ProyectoReport({ risks }: { risks: Risk[] }) {
   )
 }
 
-function CriticosReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
+function CriticosReport({ risks, dash, narrativa }: { risks: Risk[]; dash: DashboardData; narrativa: Narrative }) {
   const crit = bySev(risks.filter((r) => isOpen(r) && sev(r) >= 17))
   return (
     <>
       <Head title="Riesgos críticos" sub="Severidad 17–25" />
+      <Analisis parrafos={narrativa.parrafos} />
       {crit.length ? crit.map((r) => <RiskBlock key={r.id} r={r} />) : <p>No hay riesgos críticos abiertos.</p>}
       <h2>Decisiones necesarias</h2>
       <Decisions dash={dash} />
@@ -342,47 +360,129 @@ function CriticosReport({ risks, dash }: { risks: Risk[]; dash: DashboardData })
   )
 }
 
-function PptReport({ risks, dash }: { risks: Risk[]; dash: DashboardData }) {
-  const crit = bySev(risks.filter((r) => isOpen(r) && sev(r) >= 17))
+function Slide({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <section className="ppt-slide">
+      <header className="flex items-end justify-between border-b-2 border-[#a100ff] pb-2">
+        <h1 className="m-0 text-3xl font-bold">{title}</h1>
+        <span className="text-sm text-gray-500">{n}</span>
+      </header>
+      <div className="mt-6 flex flex-1 flex-col gap-4">{children}</div>
+      <footer className="mt-auto flex justify-between border-t border-[#e3e6ee] pt-2 text-xs text-gray-500">
+        <span>Risk Krono · Estado de riesgos del portafolio</span>
+        <span>{fmt(today())}</span>
+      </footer>
+    </section>
+  )
+}
+
+function PptReport({ risks, dash, presentacion }: { risks: Risk[]; dash: DashboardData; presentacion: Presentation }) {
+  const open = bySev(risks.filter(isOpen))
+  const crit = open.filter((r) => sev(r) >= 17)
+  const late = allActions(risks).filter(isLate)
   return (
     <>
-      <section className="break-before-page">
-        <h1 className="text-4xl font-bold">🛡️ Estado de riesgos del portafolio</h1>
-        <p className="text-xl text-gray-500">{fmt(today())}</p>
-        <Kpis risks={risks} dash={dash} />
+      <section className="ppt-slide print-band justify-center">
+        <p className="m-0 text-sm uppercase tracking-widest">Risk Krono</p>
+        <h1 className="m-0 text-5xl font-bold">Estado de riesgos del portafolio</h1>
+        <p className="text-xl">{fmt(today())}</p>
+        <p className="mt-6 max-w-[220mm] text-2xl">{presentacion.titular}</p>
+        <p className="mt-4 max-w-[220mm] text-lg">{presentacion.mensaje_empatico}</p>
+        <div className="mt-auto">
+          <Kpis risks={risks} dash={dash} />
+        </div>
       </section>
-      <section className="break-before-page">
-        <h1 className="text-3xl font-bold">Mensajes clave</h1>
-        <p className="whitespace-pre-wrap text-lg">{dash.resumen_ejecutivo}</p>
-      </section>
-      <section className="break-before-page">
-        <h1 className="text-3xl font-bold">Mapa de calor y exposición</h1>
-        <div className="grid grid-cols-2 gap-4">
+      <Slide n={2} title="Mensajes clave">
+        {presentacion.mensajes_clave.map((m, i) => (
+          <div key={i} className="flex items-start gap-3 rounded-lg border-l-4 border-[#a100ff] bg-[#f5f6fa] p-3">
+            <span className="text-2xl font-bold text-[#a100ff]">{i + 1}</span>
+            <p className="m-0 text-base">{m}</p>
+          </div>
+        ))}
+      </Slide>
+      <Slide n={3} title="Exposición por proyecto">
+        <div className="grid grid-cols-2 gap-6">
+          <ExpBars rows={dash.exposicion_por_proyecto} onPick={() => undefined} />
+          <div>
+            <ProjTable risks={risks} />
+          </div>
+        </div>
+      </Slide>
+      <Slide n={4} title="Mapa de calor y riesgos más severos">
+        <div className="grid grid-cols-2 gap-6">
           <div>
             <Heat cells={dash.mapa_calor} onPick={() => undefined} />
           </div>
-          <div>
-            <ExpBars rows={dash.exposicion_por_proyecto} onPick={() => undefined} />
+          <Tbl
+            head={["Riesgo", "Proyecto", "Sev."]}
+            rows={open.slice(0, 4).map((r) => [r.nombre, r.proyecto, <Pill v={sev(r)} />])}
+          />
+        </div>
+      </Slide>
+      <Slide n={5} title="Evolución del riesgo (6 semanas)">
+        <div className="grid grid-cols-2 gap-6">
+          <Evo dash={dash} />
+        </div>
+      </Slide>
+      <Slide n={6} title="Riesgos críticos">
+        {crit.length ? (
+          <div className="grid grid-cols-2 gap-4">
+            {crit.slice(0, 4).map((r) => {
+              const done = r.acciones.filter((a) => a.estado === "Completada").length
+              return (
+                <div
+                  key={r.id}
+                  className="rounded-lg border border-t-4 border-[#e3e6ee] bg-white p-4"
+                  style={{ borderTopColor: COL[lvl(sev(r))] }}
+                >
+                  <div className="flex items-center justify-between">
+                    <Pill v={sev(r)} />
+                    <span className="text-sm text-gray-500">{r.proyecto}</span>
+                  </div>
+                  <h3 className="mt-2 text-xl font-semibold">{r.nombre}</h3>
+                  <p className="m-0 text-base">
+                    Resp. {r.responsable} · Objetivo {fmt(r.fechaObj)}
+                    {isOverdue(r) ? " ⚠️ VENCIDO" : ""}
+                  </p>
+                  <p className="m-0 text-base">
+                    Plan: {done}/{r.acciones.length} acciones completadas · Tendencia {trend(r)}
+                  </p>
+                </div>
+              )
+            })}
           </div>
-        </div>
-      </section>
-      <section className="break-before-page">
-        <h1 className="text-3xl font-bold">Evolución del riesgo (6 semanas)</h1>
-        <Evo dash={dash} />
-      </section>
-      <section className="break-before-page">
-        <h1 className="text-3xl font-bold">Riesgos críticos</h1>
-        <Tbl
-          head={["Riesgo", "Proyecto", "Sev.", "Tendencia", "Responsable", "Objetivo"]}
-          rows={crit.map((r) => [r.nombre, r.proyecto, <Pill v={sev(r)} />, trend(r), r.responsable, fmt(r.fechaObj)])}
-        />
-      </section>
-      <section className="break-before-page">
-        <h1 className="text-3xl font-bold">Decisiones requeridas</h1>
-        <div className="text-lg">
-          <Decisions dash={dash} />
-        </div>
-      </section>
+        ) : (
+          <p className="text-xl">No hay riesgos críticos abiertos.</p>
+        )}
+        {crit.length > 4 && <p className="text-base">+{crit.length - 4} críticos más en el reporte de críticos.</p>}
+      </Slide>
+      <Slide n={7} title={`Acciones retrasadas (${late.length})`}>
+        {late.length ? (
+          <Tbl
+            head={["Acción", "Riesgo", "Responsable", "Compromiso", "Avance"]}
+            rows={late.slice(0, 10).map((a) => [a.accion, a.r.nombre, a.responsable, fmt(a.fecha), a.avance + "%"])}
+          />
+        ) : (
+          <p className="text-xl">Sin acciones retrasadas.</p>
+        )}
+        {late.length > 10 && <p className="text-base">+{late.length - 10} acciones más en el reporte de equipo.</p>}
+      </Slide>
+      <Slide n={8} title="Acciones recomendadas">
+        {presentacion.acciones_sugeridas.map((a, i) => (
+          <div key={i} className="flex items-start gap-3 rounded-lg border-l-4 border-[#a100ff] bg-[#f5f6fa] p-3">
+            <span className="text-xl font-bold text-[#a100ff]">{i + 1}</span>
+            <p className="m-0 text-base">{a}</p>
+          </div>
+        ))}
+      </Slide>
+      <Slide n={9} title="Decisiones requeridas">
+        {dash.decisiones.map((d, i) => (
+          <div key={d} className="flex items-start gap-3 rounded-lg bg-[#f5f6fa] p-3">
+            <span className="text-xl font-bold text-[#4b0082]">{i + 1}</span>
+            <p className="m-0 text-lg">{d}</p>
+          </div>
+        ))}
+      </Slide>
     </>
   )
 }

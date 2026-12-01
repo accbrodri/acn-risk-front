@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { suggest } from "@/domain/ai"
-import type { Detected } from "@/domain/ai"
+import { draftUpdate, estimateRisk, portfolioSummary, suggestActions } from "@/lib/aiApi"
+import type { Detected, Suggestion } from "@/lib/aiApi"
 import { addD, prioOf, sev, today } from "@/domain/model"
 import type { RiskForm, UpdateForm } from "@/domain/mutations"
 import type { Risk } from "@/domain/types"
@@ -39,6 +39,17 @@ export function useSimilar(id: string | null) {
   return useQuery({ queryKey: ["risks", id, "similares"], queryFn: () => similarRisks(id!), enabled: !!id })
 }
 
+export function useSuggestions(id: string | null) {
+  return useQuery({
+    queryKey: ["risks", id, "sugerencias"],
+    queryFn: () => suggestActions(id!),
+    enabled: !!id,
+    // Cada llamada a la IA cuesta dinero: no se repite al invalidar.
+    staleTime: Infinity,
+    retry: false,
+  })
+}
+
 export function useActions(params: ActionQuery) {
   return useQuery({ queryKey: ["acciones", params], queryFn: () => listAcciones(params) })
 }
@@ -47,12 +58,25 @@ export function useDashboard() {
   return useQuery({ queryKey: ["dashboard"], queryFn: getDashboard })
 }
 
+export function useSummary() {
+  return useMutation({ mutationFn: portfolioSummary })
+}
+
+export function useDraftUpdate() {
+  return useMutation({ mutationFn: ({ riskId, notas }: { riskId: string; notas: string }) => draftUpdate(riskId, notas) })
+}
+
+export function useEstimate() {
+  return useMutation({ mutationFn: estimateRisk })
+}
+
 function useRiskMutation<V, R>(mutationFn: (variables: V) => Promise<R>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
     // Una mutación cambia riesgos, acciones, similares y el dashboard a la vez.
-    onSuccess: () => queryClient.invalidateQueries(),
+    // Las sugerencias de IA se excluyen: cada recálculo llama a la IA.
+    onSuccess: () => queryClient.invalidateQueries({ predicate: (q) => q.queryKey.at(-1) !== "sugerencias" }),
     onError: (e: unknown) => alert(e instanceof Error ? e.message : String(e)),
   })
 }
@@ -74,27 +98,17 @@ export function useRiskMutations() {
     deleteAccion(riskId, accionId),
   )
   const addSuggested = useRiskMutation(
-    ({ risk, s }: { risk: Risk; s: { accion: string; src: string } }) =>
+    ({ risk, s }: { risk: Risk; s: Suggestion }) =>
       createAccion(risk.id, {
         accion: s.accion,
         responsable: risk.responsable,
         fecha: addD(sev(risk) >= 17 ? 7 : 14),
         prioridad: prioOf(risk),
-        comentario: "Sugerida por IA: " + s.src,
+        comentario: "Sugerida por IA: " + s.motivo,
       }),
   )
   const createDetected = useRiskMutation(
-    async ({
-      items,
-      proyecto,
-      responsable,
-      risks,
-    }: {
-      items: Detected[]
-      proyecto: string
-      responsable: string
-      risks: Risk[]
-    }) => {
+    async ({ items, proyecto, responsable }: { items: Detected[]; proyecto: string; responsable: string }) => {
       for (const d of items) {
         const form: RiskForm = {
           proyecto,
@@ -109,14 +123,14 @@ export function useRiskMutations() {
           fechaObj: addD(d.prob * d.imp >= 17 ? 14 : 30),
         }
         const created = await createRisk(form)
-        const suggestions = suggest(risks, created).slice(0, 2)
+        const suggestions = (await suggestActions(created.id)).slice(0, 2)
         for (const [i, s] of suggestions.entries()) {
           await createAccion(created.id, {
             accion: s.accion,
             responsable,
             fecha: addD(7 * (i + 1)),
             prioridad: prioOf(created),
-            comentario: "Sugerida por IA: " + s.src,
+            comentario: "Sugerida por IA: " + s.motivo,
           })
         }
       }

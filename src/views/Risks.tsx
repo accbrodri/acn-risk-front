@@ -2,21 +2,36 @@ import { useState } from "react"
 import type { CSSProperties } from "react"
 import { SPECIAL } from "@/domain/filters"
 import { useRiskList } from "@/lib/useRisks"
-import { COL, ESTADOS, NIVELES, fmt, isLate, isOverdue, lvl, peopleOf, projectsOf, sev, trend } from "@/domain/model"
+import { COL, ESTADOS, NIVELES, delta30, fmt, isLate, isOverdue, lvl, peopleOf, projectsOf, sev, trend } from "@/domain/model"
 import type { Risk } from "@/domain/types"
 import type { AppApi } from "@/components/api"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Pill, Tag, inputCls } from "@/components/shared"
+import { Pill, SortTh, Tag, inputCls } from "@/components/shared"
+import { useSort } from "@/lib/useSort"
 import { cn } from "@/lib/utils"
 
 type Mode = "lista" | "cards"
 
 export function Risks({ api }: { api: AppApi }) {
   const { filters: f, setFilters, resetFilters, openRisk, risks } = api
-  const [mode, setMode] = useState<Mode>("lista")
+  const [mode, setMode] = useState<Mode>("cards")
   const { data: rs = [] } = useRiskList(f)
+  const { sorted, sort, toggle } = useSort(rs, {
+    sev: (r) => sev(r),
+    nombre: (r) => r.nombre,
+    proyecto: (r) => r.proyecto,
+    categoria: (r) => r.categoria,
+    prob: (r) => r.prob,
+    imp: (r) => r.imp,
+    estado: (r) => r.estado,
+    responsable: (r) => r.responsable,
+    fechaId: (r) => r.fechaId,
+    fechaObj: (r) => r.fechaObj,
+    trend: (r) => delta30(r),
+    acciones: (r) => r.acciones.filter((a) => a.estado === "Completada").length,
+  })
   const chips = [f.special && SPECIAL[f.special].label, f.p && `P${f.p} × I${f.i}`].filter(Boolean)
   const active = Object.values(f).some(Boolean)
 
@@ -49,26 +64,26 @@ export function Risks({ api }: { api: AppApi }) {
       </Card>
 
       {mode === "lista" ? (
-        <Card className="overflow-x-auto">
+        <Card className="overflow-x-auto p-0">
           <table className="w-full text-sm">
             <thead className="bg-muted text-left text-xs text-muted-foreground">
               <tr>
-                <th className="p-2">Severidad</th>
-                <th className="p-2">Riesgo</th>
-                <th className="p-2">Proyecto</th>
-                <th className="p-2">Categoría</th>
-                <th className="p-2">P</th>
-                <th className="p-2">I</th>
-                <th className="p-2">Estado</th>
-                <th className="p-2">Responsable</th>
-                <th className="p-2">Identificado</th>
-                <th className="p-2">Objetivo</th>
-                <th className="p-2">Tendencia 30d</th>
-                <th className="p-2">Acciones</th>
+                <SortTh k="sev" label="Severidad" sort={sort} onToggle={toggle} />
+                <SortTh k="nombre" label="Riesgo" sort={sort} onToggle={toggle} />
+                <SortTh k="proyecto" label="Proyecto" sort={sort} onToggle={toggle} />
+                <SortTh k="categoria" label="Categoría" sort={sort} onToggle={toggle} />
+                <SortTh k="prob" label="P" sort={sort} onToggle={toggle} />
+                <SortTh k="imp" label="I" sort={sort} onToggle={toggle} />
+                <SortTh k="estado" label="Estado" sort={sort} onToggle={toggle} />
+                <SortTh k="responsable" label="Responsable" sort={sort} onToggle={toggle} />
+                <SortTh k="fechaId" label="Identificado" sort={sort} onToggle={toggle} />
+                <SortTh k="fechaObj" label="Objetivo" sort={sort} onToggle={toggle} />
+                <SortTh k="trend" label="Tendencia 30d" sort={sort} onToggle={toggle} />
+                <SortTh k="acciones" label="Acciones" sort={sort} onToggle={toggle} />
               </tr>
             </thead>
-            <tbody>
-              {rs.map((r) => (
+            <tbody className="[&_td]:py-3">
+              {sorted.map((r) => (
                 <tr key={r.id} className="cursor-pointer border-t hover:bg-muted/50" onClick={() => openRisk(r.id)}>
                   <td className="p-2">
                     <Pill v={sev(r)} />

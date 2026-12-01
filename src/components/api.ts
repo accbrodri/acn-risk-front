@@ -1,10 +1,15 @@
-import type { Detected } from "@/domain/ai"
+import type { Detected, Narrative, Presentation } from "@/lib/aiApi"
 import type { Filters } from "@/domain/filters"
 import type { Risk } from "@/domain/types"
 
 export type View = "dash" | "risks" | "actions" | "ai" | "reports"
 
 export type ReportKind = "pm" | "equipo" | "lider" | "comite" | "proyecto" | "criticos" | "ppt"
+
+/** Contenido listo para imprimir: el PPT lleva diapositivas y los informes, su análisis. */
+export type PrintJob =
+  | { kind: "ppt"; presentacion: Presentation }
+  | { kind: Exclude<ReportKind, "ppt">; narrativa: Narrative }
 
 export interface ChatMsg {
   me: boolean
@@ -16,23 +21,28 @@ export type DetItem = Detected & { on: boolean }
 export interface AppApi {
   webhook: string
   risks: Risk[]
+  canEditRisk: boolean
   setWebhook: (url: string) => void
   filters: Filters
   setFilters: (patch: Filters) => void
   resetFilters: () => void
   go: (view: View, f?: Filters) => void
   openRisk: (id: string | null) => void
-  print: (k: ReportKind) => void
+  print: (k: ReportKind) => Promise<void>
+  printing: ReportKind | null
   sendTeams: () => void
   copyTeams: () => void
   ai: {
     chat: ChatMsg[]
-    ask: (q: string) => void
+    ask: (q: string) => Promise<void>
     detText: string
     setDetText: (t: string) => void
     det: DetItem[]
-    detect: () => void
+    detect: () => Promise<void>
     toggleDet: (i: number) => void
     createDet: (proyecto: string, responsable: string) => void
+    asking: boolean
+    detecting: boolean
+    creating: boolean
   }
 }
