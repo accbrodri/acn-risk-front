@@ -1,14 +1,16 @@
 import { fmt, trendLabel } from "@/domain/model"
 import type { AppApi } from "@/components/api"
-import { useDashboard, useSummary } from "@/lib/useRisks"
+import { useDashboard, useSalud, useSummary } from "@/lib/useRisks"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { ExpBars, Heat, LineChart, RoadMap } from "@/components/charts"
+import { HealthScore } from "@/components/health"
 import { Bar, Kpi, Pill } from "@/components/shared"
 
 export function Dashboard({ api }: { api: AppApi }) {
   const { risks, go, openRisk } = api
   const dash = useDashboard()
+  const salud = useSalud()
   const summary = useSummary()
 
   if (dash.isError) return <p className="text-red-600">No se pudo cargar el dashboard: {dash.error.message}</p>
@@ -69,9 +71,56 @@ export function Dashboard({ api }: { api: AppApi }) {
         </Card>
 
         <Card>
-          <h3 className="mb-2 font-semibold">Exposición por proyecto</h3>
-          <ExpBars rows={d.exposicion_por_proyecto} onPick={(proyecto) => go("risks", { proyecto, special: "abiertos" })} />
+          <h3 className="font-semibold">Puntaje de salud</h3>
+          <p className="mb-2 text-xs text-muted-foreground">
+            Señales débiles: el riesgo se detecta antes de que se anote.
+          </p>
+          {salud.isError ? (
+            <p className="text-sm text-destructive">{salud.error.message}</p>
+          ) : salud.data ? (
+            <HealthScore data={salud.data} onPick={(proyecto) => go("risks", { proyecto, special: "abiertos" })} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Calculando señales…</p>
+          )}
         </Card>
+
+        {/* Exposición y críticos comparten celda: se leen juntos, uno bajo el otro. */}
+        <div className="space-y-4">
+          <Card>
+            <h3 className="mb-2 font-semibold">Exposición por proyecto</h3>
+            <ExpBars rows={d.exposicion_por_proyecto} onPick={(proyecto) => go("risks", { proyecto, special: "abiertos" })} />
+          </Card>
+
+          <Card>
+            <h3 className="mb-2 font-semibold">Riesgos críticos</h3>
+            {d.criticos.length ? (
+              <div className="space-y-2">
+                {d.criticos.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => openRisk(r.id)}
+                    className="block w-full rounded-lg border p-3 text-left hover:border-primary"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <b>{r.nombre}</b>
+                      <Pill v={r.severidad} />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {r.proyecto} · {r.responsable} · objetivo {fmt(r.fechaObj)}
+                      {r.vencido ? " · VENCIDO" : ""} · {trendLabel(r.tendencia30d)}
+                    </p>
+                    <div className="mt-2">
+                      <Bar pct={(r.severidad / 25) * 100} color="#e03131" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No hay riesgos críticos abiertos.</p>
+            )}
+          </Card>
+        </div>
 
         <Card>
           <h3 className="mb-2 font-semibold">Evolución (6 semanas)</h3>
@@ -115,35 +164,6 @@ export function Dashboard({ api }: { api: AppApi }) {
           )}
         </Card>
 
-        <Card>
-          <h3 className="mb-2 font-semibold">Riesgos críticos</h3>
-          {d.criticos.length ? (
-            <div className="space-y-2">
-              {d.criticos.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => openRisk(r.id)}
-                  className="block w-full rounded-lg border p-3 text-left hover:border-primary"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <b>{r.nombre}</b>
-                    <Pill v={r.severidad} />
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {r.proyecto} · {r.responsable} · objetivo {fmt(r.fechaObj)}
-                    {r.vencido ? " · VENCIDO" : ""} · {trendLabel(r.tendencia30d)}
-                  </p>
-                  <div className="mt-2">
-                    <Bar pct={(r.severidad / 25) * 100} color="#e03131" />
-                  </div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">No hay riesgos críticos abiertos.</p>
-          )}
-        </Card>
       </div>
     </div>
   )

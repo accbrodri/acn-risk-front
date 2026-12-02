@@ -1,5 +1,5 @@
 import type { RiskForm, UpdateForm } from "@/domain/mutations"
-import type { Accion, ActionRow, Risk } from "@/domain/types"
+import type { Accion, ActionRow, Nivel, Risk } from "@/domain/types"
 import { getToken, request } from "@/lib/http"
 
 export interface ActionCreate {
@@ -61,6 +61,30 @@ export interface DashboardData {
   alertas: { riesgo_id: string; mensaje: string }[]
 }
 
+/** Una señal débil medida sobre un riesgo. `puntos` es lo que resta al puntaje. */
+export interface Senal {
+  tipo: "reaperturas" | "fechas_movidas" | "sobrecarga"
+  valor: number
+  puntos: number
+  detalle: string
+}
+
+export interface ProyectoSalud {
+  proyecto: string
+  puntaje: number
+  nivel: Nivel
+  riesgos: number
+  senales: Senal[]
+}
+
+/** Puntaje de salud por proyecto: 100 es sano y cada señal resta. */
+export interface SaludData {
+  as_of: string
+  puntaje: number
+  nivel: Nivel
+  proyectos: ProyectoSalud[]
+}
+
 /** Construye la query string omitiendo valores vacíos, indefinidos o false. */
 function qs(params: Record<string, string | number | boolean | undefined>) {
   const u = new URLSearchParams()
@@ -103,6 +127,8 @@ export const deleteAccion = (riskId: string, accionId: string) =>
   request<void>(`/api/risks/${riskId}/acciones/${accionId}`, { method: "DELETE" })
 
 export const getDashboard = () => request<DashboardData>("/api/dashboard")
+
+export const getSalud = () => request<SaludData>("/api/salud")
 
 export const resetData = () => request<void>("/api/data/reset", { method: "POST" })
 

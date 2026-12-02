@@ -12,6 +12,7 @@ import {
   deleteRisk,
   getDashboard,
   getRisk,
+  getSalud,
   listAcciones,
   listRisks,
   patchAccion,
@@ -56,6 +57,11 @@ export function useActions(params: ActionQuery) {
 
 export function useDashboard() {
   return useQuery({ queryKey: ["dashboard"], queryFn: getDashboard })
+}
+
+/** Puntaje de salud. Se invalida con el resto cuando cambia un riesgo. */
+export function useSalud() {
+  return useQuery({ queryKey: ["salud"], queryFn: getSalud })
 }
 
 export function useSummary() {
