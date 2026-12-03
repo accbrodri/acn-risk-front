@@ -6,7 +6,7 @@ import { Bar } from "@/components/shared"
 /** Nombre corto de cada señal para la etiqueta. */
 const SENAL: Record<Senal["tipo"], string> = {
   reaperturas: "Reaperturas",
-  fechas_movidas: "Replanificación",
+  fechas_movidas: "Fechas",
   sobrecarga: "Sobrecarga",
 }
 
@@ -74,7 +74,7 @@ export function HealthScore({ data, onPick }: { data: SaludData; onPick: (proyec
           <p>
             Salud del portafolio · deterioro <b>{data.nivel}</b>
           </p>
-          <p>100 es sano. Reaperturas, replanificación y sobrecarga restan puntos.</p>
+          <p>100 es sano. Reaperturas, atrasos de fecha y sobrecarga restan puntos; adelantar una fecha devuelve parte.</p>
         </div>
       </div>
 
