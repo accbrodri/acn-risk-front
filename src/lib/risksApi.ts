@@ -126,9 +126,12 @@ export const patchAccion = (riskId: string, accionId: string, body: ActionPatch)
 export const deleteAccion = (riskId: string, accionId: string) =>
   request<void>(`/api/risks/${riskId}/acciones/${accionId}`, { method: "DELETE" })
 
-export const getDashboard = () => request<DashboardData>("/api/dashboard")
+export const getDashboard = (proyecto?: string) => request<DashboardData>(`/api/dashboard${qs({ proyecto })}`)
 
-export const getSalud = () => request<SaludData>("/api/salud")
+export const getSalud = (proyecto?: string) => request<SaludData>(`/api/salud${qs({ proyecto })}`)
+
+/** Ruta del CSV, acotada al proyecto seleccionado si lo hay. */
+export const csvExportPath = (proyecto?: string) => `/api/export/riesgos.csv${qs({ proyecto })}`
 
 export const resetData = () => request<void>("/api/data/reset", { method: "POST" })
 

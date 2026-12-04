@@ -2,7 +2,7 @@ import { useState } from "react"
 import { teamsMsg } from "@/domain/exports"
 import { today } from "@/domain/model"
 import { useDashboard, useRiskMutations } from "@/lib/useRisks"
-import { downloadExport } from "@/lib/risksApi"
+import { csvExportPath, downloadExport } from "@/lib/risksApi"
 import type { ReportKind } from "@/components/api"
 import type { AppApi } from "@/components/api"
 import { Button } from "@/components/ui/button"
@@ -24,7 +24,7 @@ const REPORTS: { kind: ReportKind; icon: LucideIcon; title: string; desc: string
 export function Reports({ api }: { api: AppApi }) {
   const { webhook: savedWebhook, setWebhook, resetFilters, print, printing, sendTeams, copyTeams } = api
   const m = useRiskMutations()
-  const dash = useDashboard()
+  const dash = useDashboard(api.proyecto)
   const [webhook, setWebhookInput] = useState(savedWebhook)
 
   function saveWebhook() {
@@ -72,7 +72,7 @@ export function Reports({ api }: { api: AppApi }) {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <button
             type="button"
-            onClick={() => downloadExport("/api/export/riesgos.csv", `riesgos-${today()}.csv`)}
+            onClick={() => downloadExport(csvExportPath(api.proyecto), `riesgos-${api.proyecto ? api.proyecto + "-" : ""}${today()}.csv`)}
             className="group flex flex-col gap-4 rounded-xl border bg-card p-5 text-left shadow-sm transition hover:border-primary hover:shadow-md"
           >
             <div className="flex items-start justify-between gap-2">

@@ -55,17 +55,18 @@ export function useActions(params: ActionQuery) {
   return useQuery({ queryKey: ["acciones", params], queryFn: () => listAcciones(params) })
 }
 
-export function useDashboard() {
-  return useQuery({ queryKey: ["dashboard"], queryFn: getDashboard })
+/** Dashboard del portafolio o, si se indica, de un solo proyecto. */
+export function useDashboard(proyecto?: string) {
+  return useQuery({ queryKey: ["dashboard", proyecto ?? null], queryFn: () => getDashboard(proyecto) })
 }
 
 /** Puntaje de salud. Se invalida con el resto cuando cambia un riesgo. */
-export function useSalud() {
-  return useQuery({ queryKey: ["salud"], queryFn: getSalud })
+export function useSalud(proyecto?: string) {
+  return useQuery({ queryKey: ["salud", proyecto ?? null], queryFn: () => getSalud(proyecto) })
 }
 
-export function useSummary() {
-  return useMutation({ mutationFn: portfolioSummary })
+export function useSummary(proyecto?: string) {
+  return useMutation({ mutationFn: () => portfolioSummary(proyecto) })
 }
 
 export function useDraftUpdate() {

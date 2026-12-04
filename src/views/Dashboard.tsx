@@ -9,9 +9,9 @@ import { Bar, Kpi, Pill } from "@/components/shared"
 
 export function Dashboard({ api }: { api: AppApi }) {
   const { risks, go, openRisk } = api
-  const dash = useDashboard()
-  const salud = useSalud()
-  const summary = useSummary()
+  const dash = useDashboard(api.proyecto)
+  const salud = useSalud(api.proyecto)
+  const summary = useSummary(api.proyecto)
 
   if (dash.isError) return <p className="text-red-600">No se pudo cargar el dashboard: {dash.error.message}</p>
   if (!dash.data) return <p className="text-muted-foreground">Cargando dashboard…</p>

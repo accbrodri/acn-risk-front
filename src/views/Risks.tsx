@@ -33,7 +33,8 @@ export function Risks({ api }: { api: AppApi }) {
     acciones: (r) => r.acciones.filter((a) => a.estado === "Completada").length,
   })
   const chips = [f.special && SPECIAL[f.special].label, f.p && `P${f.p} × I${f.i}`].filter(Boolean)
-  const active = Object.values(f).some(Boolean)
+  // El proyecto global de la cabecera no cuenta como filtro local.
+  const active = Object.entries(f).some(([k, v]) => v && !(k === "proyecto" && api.proyecto))
 
   return (
     <div className="space-y-4">
@@ -49,7 +50,9 @@ export function Risks({ api }: { api: AppApi }) {
           value={f.q ?? ""}
           onChange={(e) => setFilters({ q: e.target.value || undefined })}
         />
-        <Select value={f.proyecto} onChange={(v) => setFilters({ proyecto: v })} placeholder="Proyecto" options={projectsOf(risks)} />
+        {!api.proyecto && (
+          <Select value={f.proyecto} onChange={(v) => setFilters({ proyecto: v })} placeholder="Proyecto" options={projectsOf(risks)} />
+        )}
         <Select value={f.nivel} onChange={(v) => setFilters({ nivel: v })} placeholder="Nivel" options={NIVELES} />
         <Select value={f.estado} onChange={(v) => setFilters({ estado: v })} placeholder="Estado" options={ESTADOS} />
         <Select value={f.resp} onChange={(v) => setFilters({ resp: v })} placeholder="Responsable" options={peopleOf(risks)} />

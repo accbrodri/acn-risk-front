@@ -43,10 +43,17 @@ export const suggestActions = (riskId: string) =>
 export const detectRisks = (texto: string) =>
   request<Detected[]>("/api/ai/detectar", { method: "POST", body: JSON.stringify({ texto }) })
 
-export const askAI = (pregunta: string) =>
-  request<{ respuesta: string }>("/api/ai/consulta", { method: "POST", body: JSON.stringify({ pregunta }) })
+/** Query string del proyecto seleccionado; vacío = todo el portafolio. */
+const scopeQs = (proyecto?: string) => (proyecto ? `?proyecto=${encodeURIComponent(proyecto)}` : "")
 
-export const portfolioSummary = () => request<{ resumen: string }>("/api/ai/resumen", { method: "POST" })
+export const askAI = (pregunta: string, proyecto?: string) =>
+  request<{ respuesta: string }>(`/api/ai/consulta${scopeQs(proyecto)}`, {
+    method: "POST",
+    body: JSON.stringify({ pregunta }),
+  })
+
+export const portfolioSummary = (proyecto?: string) =>
+  request<{ resumen: string }>(`/api/ai/resumen${scopeQs(proyecto)}`, { method: "POST" })
 
 export const draftUpdate = (riskId: string, notas: string) =>
   request<{ nota: string }>(`/api/ai/risks/${riskId}/actualizacion`, { method: "POST", body: JSON.stringify({ notas }) })
@@ -54,7 +61,8 @@ export const draftUpdate = (riskId: string, notas: string) =>
 export const estimateRisk = (riskId: string) =>
   request<Estimate>(`/api/ai/risks/${riskId}/estimacion`, { method: "POST" })
 
-export const reportNarrative = (kind: Exclude<ReportKind, "ppt">) =>
-  request<Narrative>(`/api/ai/reportes/${kind}`, { method: "POST" })
+export const reportNarrative = (kind: Exclude<ReportKind, "ppt">, proyecto?: string) =>
+  request<Narrative>(`/api/ai/reportes/${kind}${scopeQs(proyecto)}`, { method: "POST" })
 
-export const presentationTexts = () => request<Presentation>("/api/ai/presentacion", { method: "POST" })
+export const presentationTexts = (proyecto?: string) =>
+  request<Presentation>(`/api/ai/presentacion${scopeQs(proyecto)}`, { method: "POST" })

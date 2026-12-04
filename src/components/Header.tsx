@@ -3,6 +3,7 @@ import { roleLabel, roleViews } from "@/domain/roles"
 import type { User } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { inputCls } from "@/components/shared"
 import {
   Avatar,
   AvatarFallback,
@@ -31,12 +32,18 @@ export function Header({
   onNew,
   user,
   onLogout,
+  projects,
+  proyecto,
+  onProyecto,
 }: {
   view: View
   go: (v: View) => void
   onNew: () => void
   user: User
   onLogout: () => void
+  projects: string[]
+  proyecto: string | undefined
+  onProyecto: (p: string | undefined) => void
 }) {
   const views = roleViews(user.role)
   const initials = user.full_name
@@ -64,6 +71,19 @@ export function Header({
             </button>
           ))}
         </nav>
+        <select
+          aria-label="Proyecto"
+          value={proyecto ?? ""}
+          onChange={(e) => onProyecto(e.target.value || undefined)}
+          className={cn(inputCls, "w-auto max-w-56", proyecto && "border-primary font-medium text-primary")}
+        >
+          <option value="">Todos los proyectos</option>
+          {projects.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
         {views.includes("risks") && (
           <Button onClick={onNew}>
             + Nuevo riesgo

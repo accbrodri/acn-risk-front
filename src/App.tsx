@@ -12,8 +12,8 @@ import { Reports } from "@/views/Reports"
 import type { Filters } from "@/domain/filters"
 import { useDashboard, useRiskMutations, useRisks } from "@/lib/useRisks"
 import { teamsMsg } from "@/domain/exports"
-import { uid } from "@/domain/model"
-import { loadWebhook, saveWebhook } from "@/lib/storage"
+import { projectsOf, uid } from "@/domain/model"
+import { loadScope, loadWebhook, saveScope, saveWebhook } from "@/lib/storage"
 import { roleViews } from "@/domain/roles"
 import { LoginPage } from "@/components/LoginPage"
 import { useLogout, useMe } from "@/lib/useAuth"
@@ -32,7 +32,8 @@ const DET_INIT =
 export default function App() {
   const [webhook, setWebhookState] = useState(loadWebhook)
   const risksQuery = useRisks()
-  const dash = useDashboard()
+  const [scope, setScopeState] = useState<string | undefined>(loadScope)
+  const dash = useDashboard(scope)
   const m = useRiskMutations()
   const me = useMe()
   const logout = useLogout()
@@ -55,19 +56,30 @@ export default function App() {
 
   if (risksQuery.isLoading) return <div className="p-8 text-muted-foreground">Cargando riesgos…</div>
   if (risksQuery.isError) return <div className="p-8 text-red-600">No se pudieron cargar los riesgos: {risksQuery.error.message}</div>
-  const risks = risksQuery.data ?? []
+  const allRisks = risksQuery.data ?? []
+  const projects = projectsOf(allRisks)
+  // Un proyecto guardado que ya no existe no debe dejar la app vacía.
+  const proyecto = scope && projects.includes(scope) ? scope : undefined
+  const risks = proyecto ? allRisks.filter((r) => r.proyecto === proyecto) : allRisks
+  const setScope = (p: string | undefined) => {
+    saveScope(p)
+    setScopeState(p)
+    setFiltersState(({ proyecto: _old, ...rest }) => rest)
+  }
   const views = roleViews(role)
   const current = views.includes(view) ? view : views[0]
 
   const api: AppApi = {
     webhook,
     risks,
+    proyecto,
     canEditRisk: role !== "project_team",
     setWebhook: (url) => {
       saveWebhook(url)
       setWebhookState(url)
     },
-    filters,
+    // El proyecto global manda sobre el filtro de proyecto de cada vista.
+    filters: proyecto ? { ...filters, proyecto } : filters,
     setFilters: (patch) => setFiltersState((prev) => ({ ...prev, ...patch })),
     resetFilters: () => setFiltersState({}),
     go: (v, f = {}) => {
@@ -81,8 +93,8 @@ export default function App() {
       try {
         const job: PrintJob =
           kind === "ppt"
-            ? { kind, presentacion: await presentationTexts() }
-            : { kind, narrativa: await reportNarrative(kind) }
+            ? { kind, presentacion: await presentationTexts(proyecto) }
+            : { kind, narrativa: await reportNarrative(kind, proyecto) }
         setPrintJob(job)
       } catch (e) {
         alert("No se pudo generar el contenido con IA: " + (e instanceof Error ? e.message : String(e)))
@@ -119,7 +131,7 @@ export default function App() {
         if (!q.trim()) return
         setAsking(true)
         try {
-          const { respuesta } = await askAI(q)
+          const { respuesta } = await askAI(q, proyecto)
           setChat((c) => [...c, { me: true, t: q }, { me: false, t: respuesta }])
           setView("ai")
         } catch (e) {
@@ -158,6 +170,7 @@ export default function App() {
             onSuccess: () => {
               setDet([])
               setView("risks")
+              if (proyecto !== api.proyecto) setScope(undefined)
               setFiltersState({ proyecto })
             },
           },
@@ -170,8 +183,17 @@ export default function App() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div>
-        <Header view={current} go={(v) => api.go(v)} onNew={() => api.openRisk(null)} user={user} onLogout={() => logout.mutate()} />
-        <main className="mx-auto max-w-7xl space-y-4 p-4">
+        <Header
+            view={current}
+          go={(v) => api.go(v)}
+          onNew={() => api.openRisk(null)}
+          user={user}
+          onLogout={() => logout.mutate()}
+          projects={projects}
+          proyecto={proyecto}
+          onProyecto={setScope}
+        />
+        <main key={proyecto ?? ""} className="mx-auto max-w-7xl space-y-4 p-4">
           {current === "dash" && <Dashboard api={api} />}
           {current === "risks" && <Risks api={api} />}
           {current === "actions" && <Actions api={api} />}

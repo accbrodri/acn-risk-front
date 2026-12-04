@@ -20,7 +20,10 @@ export type DetItem = Detected & { on: boolean }
 
 export interface AppApi {
   webhook: string
+  /** Riesgos del proyecto seleccionado (o de todo el portafolio si no hay). */
   risks: Risk[]
+  /** Proyecto global elegido en la cabecera; undefined = todos. */
+  proyecto: string | undefined
   canEditRisk: boolean
   setWebhook: (url: string) => void
   filters: Filters

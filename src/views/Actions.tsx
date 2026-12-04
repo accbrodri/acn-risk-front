@@ -44,14 +44,16 @@ export function Actions({ api }: { api: AppApi }) {
             </option>
           ))}
         </select>
-        <select className={cn(inputCls, "w-auto")} value={f.proyecto ?? ""} onChange={(e) => setFilters({ proyecto: e.target.value || undefined })}>
-          <option value="">Proyecto</option>
-          {projectsOf(risks).map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
+        {!api.proyecto && (
+          <select className={cn(inputCls, "w-auto")} value={f.proyecto ?? ""} onChange={(e) => setFilters({ proyecto: e.target.value || undefined })}>
+            <option value="">Proyecto</option>
+            {projectsOf(risks).map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        )}
         <select className={cn(inputCls, "w-auto")} value={f.aest ?? ""} onChange={(e) => setFilters({ aest: e.target.value || undefined })}>
           <option value="">Estado</option>
           {AEST.map((s) => (

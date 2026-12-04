@@ -28,14 +28,14 @@ export function AI({ api }: { api: AppApi }) {
   const [proyecto, setProyecto] = useState<string | undefined>(undefined)
   const [responsable, setResponsable] = useState("")
   const chatRef = useRef<HTMLDivElement>(null)
-  const summary = useSummary()
+  const summary = useSummary(api.proyecto)
 
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight })
   }, [ai.chat, ai.asking])
 
   const projects = projectsOf(risks)
-  const proyectoVal = proyecto ?? projects[0] ?? ""
+  const proyectoVal = proyecto ?? api.proyecto ?? projects[0] ?? ""
 
   function submit(e: FormEvent) {
     e.preventDefault()

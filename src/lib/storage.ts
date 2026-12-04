@@ -12,3 +12,23 @@ export function loadWebhook(): string {
 export function saveWebhook(url: string) {
   localStorage.setItem(KEY, url)
 }
+
+// Proyecto seleccionado en la cabecera: se recuerda entre sesiones.
+const SCOPE_KEY = "radar-riesgos-proyecto"
+
+export function loadScope(): string | undefined {
+  try {
+    return localStorage.getItem(SCOPE_KEY) || undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function saveScope(proyecto: string | undefined) {
+  try {
+    if (proyecto) localStorage.setItem(SCOPE_KEY, proyecto)
+    else localStorage.removeItem(SCOPE_KEY)
+  } catch {
+    /* almacenamiento no disponible */
+  }
+}
